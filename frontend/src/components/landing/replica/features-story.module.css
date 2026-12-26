@@ -32,6 +32,12 @@
   position: relative;
   isolation: isolate;
 }
+.card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
 .track .pin {
   position: sticky;
   top: var(--story-pin-top);
@@ -165,10 +171,96 @@
   .chapters button .chapterArrow { display: block; margin-left: auto; }
 
 }
+@media (max-width: 599px) {
+  .track .pin {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .card {
+    height: auto;
+  }
+  .backdrop {
+    clip-path: none !important;
+  }
+  .stage {
+    height: auto;
+    grid-template-rows: auto auto auto;
+    align-content: start;
+    gap: 24px;
+    padding: 26px 20px;
+    transform: none !important;
+  }
+  .chrome {
+    padding-bottom: 14px;
+    gap: 10px;
+  }
+  .chrome span {
+    font-size: 12px;
+  }
+  .scenes {
+    align-items: start;
+  }
+  .scene {
+    gap: 16px;
+    padding: 0;
+    align-items: start;
+  }
+  .sceneCopy h3 {
+    font-size: clamp(24px, 6.4vw, 30px);
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+  }
+  .sceneCopy p {
+    margin-top: 7px;
+    max-width: none;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .preview {
+    padding: 18px 16px;
+    gap: 11px;
+    border-radius: 16px;
+  }
+  .preview h4 {
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .briefItems {
+    gap: 10px;
+  }
+  .briefItems li {
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.42;
+  }
+  .briefItems li svg {
+    margin-top: 2px;
+  }
+  .controls {
+    gap: 12px;
+  }
+  .chapters {
+    gap: 6px;
+  }
+  .chapters button {
+    min-height: 42px;
+    padding: 6px 4px;
+    font-size: clamp(10.5px, 2.9vw, 12px);
+  }
+}
 @media (max-width: 359px) {
-  .stage { padding-inline: 10px; }
-  .preview { padding: 9px; }
-
+  .stage { padding: 20px 14px; gap: 18px; }
+  .preview { padding: 14px 12px; }
+  .sceneCopy h3 { font-size: 22px; }
+  .briefItems li { font-size: 12.2px; }
+  .chapters button {
+    font-size: 9.5px;
+    padding: 4px 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .track { height: auto; }

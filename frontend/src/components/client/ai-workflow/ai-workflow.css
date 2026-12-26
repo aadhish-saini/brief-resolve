@@ -442,3 +442,16 @@
     transform: rotate(360deg);
   }
 }
+
+@media (max-width: 480px) {
+  .br-ai-flow .panel {
+    padding: 15px;
+  }
+  .br-ai-flow .question-actions .button {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .br-ai-flow .intake-meta {
+    margin-top: -4px;
+  }
+}

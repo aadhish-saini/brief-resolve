@@ -293,15 +293,15 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Full-Width Right Area (Unified Navbar + Filters Container + Main Content) */}
         <div className="flex-1 h-full min-h-0 min-w-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
-          <header className="shrink-0 relative z-30 dev-box px-3 sm:px-[20px] flex flex-col">
+          <header className="shrink-0 relative z-30 dev-box px-2 sm:px-[20px] flex flex-col">
             {/* Row 1: BriefResolve Logo, Single Global Search Bar, Create Project, Notifications, Settings, Help, Profile */}
-            <div className="h-[58px] xl:h-[68px] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="h-[58px] xl:h-[68px] flex items-center justify-between gap-1.5 sm:gap-3">
+              <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label="Open navigation"
-                  className="lg:hidden dev-btn w-9 h-9 grid place-items-center shrink-0"
+                  className="lg:hidden dev-btn w-8 h-8 sm:w-9 sm:h-9 grid place-items-center shrink-0"
                 >
                   <Menu className="w-5 h-5 text-[#152238]" />
                 </button>
@@ -349,11 +349,11 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 </form>
               </div>
 
-              <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={openCreateModal}
-                  className="dev-btn dev-blue h-[36px] px-3 sm:px-4 text-[13px] font-medium whitespace-nowrap"
+                  className="dev-btn dev-blue h-[34px] sm:h-[36px] px-2.5 sm:px-4 text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap"
                 >
                   ＋ <span className="hidden sm:inline">Create Project</span>
                   <span className="sm:hidden">New</span>
@@ -379,7 +379,7 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                     )}
                   </button>
                   {notifOpen && (
-                    <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-2rem)] dev-dropdown overflow-hidden z-50">
+                    <div className="fixed left-2 right-2 top-[70px] sm:top-auto sm:left-auto sm:absolute sm:right-0 sm:mt-3 sm:w-80 dev-dropdown overflow-hidden z-50">
                       <div className="px-4 py-2.5 border-b border-[#dbe8f6] flex items-center justify-between">
                         <span className="text-[13px] font-semibold text-[#101828]">
                           Notifications
@@ -636,7 +636,7 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                   </select>
                 </div>
 
-                <div className="col-span-2 sm:col-span-3 lg:col-span-1 flex items-center gap-2 justify-end">
+                <div className="col-span-2 sm:col-span-3 lg:col-span-1 flex flex-wrap items-center gap-2 justify-end">
                   <button
                     type="button"
                     onClick={() => {

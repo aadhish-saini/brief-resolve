@@ -54,7 +54,7 @@ function ToastCard({
         onDismiss(toast.id);
         if (toast.href) router.push(toast.href);
       }}
-      className={`br-glass-toast w-[340px] max-w-[calc(100vw-2rem)] p-3.5 flex items-start gap-3 cursor-pointer pointer-events-auto ${
+      className={`br-glass-toast w-full max-w-[340px] p-3.5 flex items-start gap-3 cursor-pointer pointer-events-auto ${
         exiting ? 'br-glass-toast-exit' : 'br-glass-toast-enter'
       }`}
     >
@@ -102,7 +102,7 @@ export function NotificationToastStack({
   return (
     <div
       aria-label="Live notifications"
-      className="fixed top-[78px] right-4 z-[950] flex flex-col gap-2.5 pointer-events-none"
+      className="fixed top-[72px] sm:top-[78px] inset-x-2 sm:left-auto sm:right-4 z-[950] flex flex-col items-center sm:items-end gap-2.5 pointer-events-none"
     >
       {toasts.slice(0, 4).map((toast) => (
         <ToastCard

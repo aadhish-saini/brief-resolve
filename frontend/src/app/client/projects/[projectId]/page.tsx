@@ -128,7 +128,7 @@ export default function ClientProjectWorkspacePage() {
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-[16px] overflow-hidden">
       {/* Workspace Header & 5-Tab Navigation (pinned) */}
-      <div className="shrink-0 br-dash-panel px-5 pt-4 pb-0">
+      <div className="shrink-0 br-dash-panel px-4 sm:px-5 pt-4 pb-0">
         <Link
           href="/client/projects"
           className="inline-flex items-center gap-1.5 text-[13px] text-[#4b5a66] hover:text-[#171d22] mb-3 transition-colors"

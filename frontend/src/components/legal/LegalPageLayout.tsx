@@ -45,10 +45,10 @@ export function LegalPageLayout({
         >
           <BrandLogo href="/" />
 
-          <nav aria-label="Legal navigation" className="flex items-center gap-1 sm:gap-2 text-[13px] font-bold">
+          <nav aria-label="Legal navigation" className="flex items-center gap-0.5 sm:gap-2 text-[12.5px] sm:text-[13px] font-bold shrink-0">
             <Link
               href="/terms"
-              className={`px-3 py-1.5 rounded-[9px] transition-colors ${
+              className={`px-2 sm:px-3 py-1.5 rounded-[9px] transition-colors ${
                 activeDoc === 'terms'
                   ? 'bg-[#eff6ff] text-[#2563eb]'
                   : 'text-[#465873] hover:text-[#2563eb] hover:bg-[#f6f9fe]'
@@ -58,7 +58,7 @@ export function LegalPageLayout({
             </Link>
             <Link
               href="/privacy"
-              className={`px-3 py-1.5 rounded-[9px] transition-colors ${
+              className={`px-2 sm:px-3 py-1.5 rounded-[9px] transition-colors ${
                 activeDoc === 'privacy'
                   ? 'bg-[#eff6ff] text-[#2563eb]'
                   : 'text-[#465873] hover:text-[#2563eb] hover:bg-[#f6f9fe]'

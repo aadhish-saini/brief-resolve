@@ -342,14 +342,14 @@ export default function ClientProjectsPage() {
             {filtered.map((project) => (
               <article
                 key={project.id}
-                className="br-glass-project-card px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-5"
+                className="br-glass-project-card px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center gap-3.5 sm:gap-4 lg:gap-5"
               >
                 {/* Left: Title, Status, Category & Description */}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/client/projects/${encodeURIComponent(project.id)}`}
-                      className="text-[16px] font-semibold br-glass-title hover:text-[#2563EB] transition-colors truncate"
+                      className="text-[16px] font-semibold br-glass-title hover:text-[#2563EB] transition-colors break-words sm:truncate"
                     >
                       {project.name}
                     </Link>
@@ -366,8 +366,8 @@ export default function ClientProjectsPage() {
                 </div>
 
                 {/* Middle: Assigned Developer & Dates */}
-                <div className="flex flex-wrap lg:flex-nowrap items-center gap-4 lg:gap-6 lg:border-l br-glass-divider lg:pl-5 shrink-0 text-[12.5px]">
-                  <div className="min-w-[150px]">
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-3.5 sm:gap-4 lg:gap-6 lg:border-l br-glass-divider lg:pl-5 shrink-0 text-[12.5px]">
+                  <div className="min-w-0 sm:min-w-[150px]">
                     <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
                       Developer
                     </span>
@@ -399,7 +399,7 @@ export default function ClientProjectsPage() {
                     )}
                   </div>
 
-                  <div className="min-w-[110px]">
+                  <div className="min-w-0 sm:min-w-[110px]">
                     <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
                       {project.targetDate ? 'Target Date' : 'Updated'}
                     </span>
@@ -451,7 +451,7 @@ export default function ClientProjectsPage() {
             ))}
           </div>
         ) : (
-          <div className="br-dash-panel overflow-x-auto br-dash-scroll p-5">
+          <div className="br-dash-panel overflow-x-auto br-dash-scroll p-3.5 sm:p-5">
             <table className="w-full min-w-[640px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#c3dceb] text-[14px] text-[#4b5a66]">

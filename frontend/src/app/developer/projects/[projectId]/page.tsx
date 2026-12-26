@@ -111,7 +111,7 @@ export default function DeveloperProjectWorkspacePage() {
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 overflow-hidden">
       {/* Header + 6 Tabs */}
-      <div className="shrink-0 dev-box px-5 pt-4 pb-0">
+      <div className="shrink-0 dev-box px-4 sm:px-5 pt-4 pb-0">
         <Link
           href="/developer/projects"
           className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#475467] hover:text-[#101828] mb-2"
@@ -158,7 +158,7 @@ export default function DeveloperProjectWorkspacePage() {
       {/* Scrollable Active Tab Body */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden dev-scroll pr-0.5">
         {activeTab === 'overview' && (
-          <div className="dev-box p-5 flex flex-col gap-4">
+          <div className="dev-box p-4 sm:p-5 flex flex-col gap-4">
             <h2 className="text-[16px] font-bold text-[#101828]">Project Overview</h2>
             <p className="text-[14px] leading-relaxed text-[#344054]">{project.description}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[13px]">
@@ -179,7 +179,7 @@ export default function DeveloperProjectWorkspacePage() {
         )}
 
         {activeTab === 'brief' && (
-          <div className="dev-box p-5 flex flex-col gap-4">
+          <div className="dev-box p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[16px] font-bold text-[#101828]">
                 {b.packetCode} · v{b.version} — Approved Requirements
@@ -203,7 +203,7 @@ export default function DeveloperProjectWorkspacePage() {
         )}
 
         {activeTab === 'files' && (
-          <div className="dev-box p-5 flex flex-col gap-3">
+          <div className="dev-box p-4 sm:p-5 flex flex-col gap-3">
             <h2 className="text-[16px] font-bold text-[#101828]">Client Files &amp; Attachments</h2>
             {projectFiles.length === 0 ? (
               <p className="text-[13px] text-[#667085]">No files shared on this project yet.</p>
@@ -246,7 +246,7 @@ export default function DeveloperProjectWorkspacePage() {
         )}
 
         {activeTab === 'deliverables' && (
-          <div className="dev-box p-5 flex flex-col gap-3">
+          <div className="dev-box p-4 sm:p-5 flex flex-col gap-3">
             <h2 className="text-[16px] font-bold text-[#101828]">Deliverables</h2>
             {project.deliverables.length === 0 ? (
               <p className="text-[13px] text-[#667085]">No deliverables defined yet.</p>

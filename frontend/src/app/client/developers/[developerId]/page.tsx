@@ -569,7 +569,7 @@ export default function DeveloperProfilePage() {
         </div>
 
         {/* PROFILE HEADER CARD */}
-        <section className="dev-box p-5 sm:p-6 xl:p-7 flex flex-col gap-5">
+        <section className="dev-box p-4 sm:p-6 xl:p-7 flex flex-col gap-5">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
             <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
               <div className="relative shrink-0">

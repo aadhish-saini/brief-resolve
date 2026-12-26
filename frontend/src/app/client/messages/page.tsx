@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
+  ArrowLeft,
   FolderKanban,
   Info,
   Loader2,
@@ -66,6 +67,11 @@ function ClientChatContent() {
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeState>('connecting');
 
   const [selectedId, setSelectedId] = useState<string>(requestedConvId);
+  // Mobile WhatsApp-style navigation: start on chat list unless opened directly via ?conversationId=
+  const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(Boolean(requestedConvId));
+  const [mobileViewport, setMobileViewport] = useState<{ height: number; top: number } | null>(
+    null
+  );
   const [search, setSearch] = useState('');
   const [filterScope, setFilterScope] = useState<'all' | 'project' | 'general'>('all');
   const [showDetails, setShowDetails] = useState(false);
@@ -358,8 +364,36 @@ function ClientChatContent() {
   useEffect(() => {
     if (requestedConvId && threads.some((t) => t.id === requestedConvId)) {
       setSelectedId(requestedConvId);
+      setMobileChatOpen(true);
     }
   }, [requestedConvId, threads]);
+
+  // Keep mobile full-screen conversation sized to visualViewport so soft keyboard never hides composer
+  useEffect(() => {
+    if (!mobileChatOpen || typeof window === 'undefined' || !window.visualViewport) {
+      setMobileViewport(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    const sync = () => {
+      if (window.innerWidth >= 1024) {
+        setMobileViewport(null);
+        return;
+      }
+      setMobileViewport({ height: vv.height, top: vv.offsetTop });
+    };
+
+    sync();
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [mobileChatOpen]);
 
   // Supabase Realtime subscription for messages (INSERT + UPDATE receipts) with reconnect sync
   useEffect(() => {
@@ -508,6 +542,9 @@ function ClientChatContent() {
   // Mark incoming messages read ONLY when conversation is active AND tab is visible
   const flushVisibleReadReceipts = useCallback(() => {
     if (!activeThread) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 1024 && !mobileChatOpen) {
+      return;
+    }
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
       return;
     }
@@ -528,7 +565,7 @@ function ClientChatContent() {
     lastReadBatchRef.current = batchKey;
 
     void markConversationRead(activeThread.id, unreadIds);
-  }, [activeThread, markConversationRead]);
+  }, [activeThread, markConversationRead, mobileChatOpen]);
 
   useEffect(() => {
     flushVisibleReadReceipts();
@@ -565,7 +602,13 @@ function ClientChatContent() {
   function handleSelect(id: string) {
     lastReadBatchRef.current = '';
     setSelectedId(id);
+    setMobileChatOpen(true);
     setLiveError(null);
+  }
+
+  function handleMobileBack() {
+    setMobileChatOpen(false);
+    setShowDetails(false);
   }
 
   async function handleLoadEarlier() {
@@ -742,8 +785,12 @@ function ClientChatContent() {
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
-      {/* Compact Header */}
-      <div className="shrink-0 flex flex-wrap items-end justify-between gap-2 px-0.5">
+      {/* Compact Header (hidden on mobile when a conversation is open full-screen) */}
+      <div
+        className={`shrink-0 flex-wrap items-end justify-between gap-2 px-0.5 ${
+          mobileChatOpen ? 'hidden lg:flex' : 'flex'
+        }`}
+      >
         <div className="dev-ui-noselect">
           <h1 className="text-[24px] xl:text-[31px] leading-[1.15] font-bold text-[#101828]">
             Chat
@@ -772,9 +819,13 @@ function ClientChatContent() {
       )}
 
       {/* Main Fixed-Viewport Chat Panel */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 dev-box overflow-hidden">
-        {/* Left Conversation List */}
-        <aside className="lg:col-span-4 min-h-0 max-h-[220px] lg:max-h-none border-b lg:border-b-0 lg:border-r border-[#dbe8f6] flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-12 dev-box overflow-hidden">
+        {/* Left Conversation List (full height on mobile when no chat is open; hidden when chat is open) */}
+        <aside
+          className={`lg:col-span-4 min-h-0 lg:border-r border-[#dbe8f6] flex-col overflow-hidden ${
+            mobileChatOpen ? 'hidden lg:flex' : 'flex flex-1 lg:flex-none'
+          }`}
+        >
           <div className="shrink-0 p-3 border-b border-[#dbe8f6] flex flex-col gap-2.5">
             <div className="relative">
               <Search className="w-4 h-4 text-[#475467] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -904,8 +955,19 @@ function ClientChatContent() {
           </div>
         </aside>
 
-        {/* Right Conversation Panel */}
-        <section className="lg:col-span-8 h-full min-h-0 flex flex-col overflow-hidden relative">
+        {/* Right Conversation Panel (full-screen overlay on mobile when active; unchanged split-pane on lg+) */}
+        <section
+          style={
+            mobileChatOpen && mobileViewport
+              ? { height: `${mobileViewport.height}px`, top: `${mobileViewport.top}px` }
+              : undefined
+          }
+          className={`lg:col-span-8 min-h-0 flex-col overflow-hidden relative ${
+            mobileChatOpen
+              ? 'flex max-lg:fixed max-lg:inset-x-0 max-lg:top-0 max-lg:z-50 max-lg:h-[100dvh] max-lg:w-full max-lg:bg-[#f4f9fe] lg:h-full'
+              : 'hidden lg:flex lg:h-full'
+          }`}
+        >
           {loading && threads.length === 0 && requestedConvId ? (
             <div className="flex-1 grid place-items-center p-8 text-center">
               <div className="inline-flex items-center gap-2 text-[13.5px] text-[#475467]">
@@ -928,8 +990,16 @@ function ClientChatContent() {
           ) : (
             <>
               {/* Pinned Chat Header */}
-              <div className="shrink-0 h-[62px] px-4 sm:px-5 border-b border-[#dbe8f6] bg-[#f8fbff] flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="shrink-0 h-[62px] px-3 sm:px-5 border-b border-[#dbe8f6] bg-[#f8fbff] flex items-center justify-between gap-2 sm:gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleMobileBack}
+                    aria-label="Back to conversations"
+                    className="lg:hidden dev-btn dev-soft w-9 h-9 grid place-items-center shrink-0"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
                   {activeThread.otherAvatarUrl ? (
                     <img
                       src={activeThread.otherAvatarUrl}
@@ -966,7 +1036,7 @@ function ClientChatContent() {
                     type="button"
                     onClick={() => setShowDetails((d) => !d)}
                     aria-label="Conversation details"
-                    className={`dev-btn h-8 px-2.5 text-[12px] font-medium inline-flex items-center gap-1 ${
+                    className={`hidden md:inline-flex dev-btn h-8 px-2.5 text-[12px] font-medium items-center gap-1 ${
                       showDetails ? 'dev-blue' : 'dev-soft'
                     }`}
                   >
@@ -1030,7 +1100,7 @@ function ClientChatContent() {
                                 : 'bg-[#e8f4fc] border border-[#d3e2f3] text-[#101828]'
                             }`}
                           >
-                            <p>{msg.text}</p>
+                            <p className="break-words">{msg.text}</p>
                             {msg.attachmentName && (
                               <p className="mt-1.5 text-[11.5px] opacity-90 inline-flex items-center gap-1">
                                 <Paperclip className="w-3 h-3" />
@@ -1125,7 +1195,7 @@ function ClientChatContent() {
               {/* Pinned Message Input */}
               <form
                 onSubmit={handleSend}
-                className="shrink-0 p-3 border-t border-[#dbe8f6] bg-[#f8fbff] flex items-center gap-2"
+                className="shrink-0 p-2.5 sm:p-3 max-lg:pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-[#dbe8f6] bg-[#f8fbff] flex items-center gap-2"
               >
                 <input
                   ref={fileRef}
@@ -1148,12 +1218,19 @@ function ClientChatContent() {
                   type="text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
+                  onFocus={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                      window.setTimeout(() => {
+                        bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+                      }, 150);
+                    }
+                  }}
                   placeholder={
                     attachment
                       ? `Attached: ${attachment} — add a message...`
                       : 'Write a message...'
                   }
-                  className="flex-1 min-w-0 dev-input !h-[40px]"
+                  className="flex-1 min-w-0 dev-input !h-[40px] max-sm:!text-[16px]"
                 />
                 <button
                   type="submit"

@@ -277,13 +277,13 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Right Column: Identical Top Navbar + Main Content */}
         <div className="flex-1 h-full min-h-0 min-w-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
-          <header className="shrink-0 relative z-30 dev-box h-[58px] xl:h-[68px] px-3 sm:px-[20px] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
+          <header className="shrink-0 relative z-30 dev-box h-[58px] xl:h-[68px] px-2 sm:px-[20px] flex items-center justify-between gap-1.5 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation"
-                className="lg:hidden dev-btn w-9 h-9 grid place-items-center shrink-0"
+                className="lg:hidden dev-btn w-8 h-8 sm:w-9 sm:h-9 grid place-items-center shrink-0"
               >
                 <Menu className="w-5 h-5 text-[#152238]" />
               </button>
@@ -357,7 +357,7 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-1.5rem)] dev-dropdown overflow-hidden z-50">
+                  <div className="fixed left-2 right-2 top-[70px] sm:top-auto sm:left-auto sm:absolute sm:right-0 sm:mt-3 sm:w-80 dev-dropdown overflow-hidden z-50">
                     <div className="px-4 py-2.5 border-b border-[#dbe8f6] flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#101828]">
                         Notifications

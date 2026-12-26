@@ -85,7 +85,7 @@ export default function ClientPacketsPage() {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 br-dash-panel p-5 overflow-auto br-dash-scroll">
+      <div className="flex-1 min-h-0 br-dash-panel p-3.5 sm:p-5 overflow-auto br-dash-scroll">
         <table className="w-full min-w-[740px] text-left border-collapse">
           <thead>
             <tr className="border-b border-[#c3dceb] text-[14px] text-[#4b5a66]">

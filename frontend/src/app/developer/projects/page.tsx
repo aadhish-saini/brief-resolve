@@ -78,14 +78,14 @@ export default function DeveloperProjectsPage() {
             {filtered.map((p) => (
               <article
                 key={p.id}
-                className="br-glass-project-card px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-5"
+                className="br-glass-project-card px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center gap-3.5 sm:gap-4 lg:gap-5"
               >
                 {/* Left: Title, Status, Category & Description */}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/developer/projects/${encodeURIComponent(p.id)}`}
-                      className="text-[16px] font-bold br-glass-title hover:text-[#2563EB] transition-colors truncate"
+                      className="text-[16px] font-bold br-glass-title hover:text-[#2563EB] transition-colors break-words sm:truncate"
                     >
                       {p.title}
                     </Link>
@@ -112,8 +112,8 @@ export default function DeveloperProjectsPage() {
                 </div>
 
                 {/* Middle: Client Info & Dates */}
-                <div className="flex flex-wrap lg:flex-nowrap items-center gap-4 lg:gap-6 lg:border-l br-glass-divider lg:pl-5 shrink-0 text-[12.5px]">
-                  <div className="min-w-[150px]">
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-3.5 sm:gap-4 lg:gap-6 lg:border-l br-glass-divider lg:pl-5 shrink-0 text-[12.5px]">
+                  <div className="min-w-0 sm:min-w-[150px]">
                     <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
                       Client
                     </span>
@@ -133,7 +133,7 @@ export default function DeveloperProjectsPage() {
                     </div>
                   </div>
 
-                  <div className="min-w-[116px]">
+                  <div className="min-w-0 sm:min-w-[116px]">
                     <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
                       {p.deadline && p.deadline !== 'TBD' ? 'Deadline' : 'Started'}
                     </span>

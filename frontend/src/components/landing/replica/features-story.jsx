@@ -192,65 +192,67 @@ export default function FeaturesStory() {
         style={{ '--story-pin-top': pinTop + 'px', '--story-end-gap': endGap + 'px' }}
       >
         <div className={styles.pin}>
-          <motion.div
-            className={styles.backdrop}
-            style={scrollLinked ? { clipPath: aperture } : undefined}
-            aria-hidden="true"
-          />
-          <motion.div
-            className={styles.stage}
-            style={scrollLinked ? { scale } : undefined}
-          >
-            <header className={styles.chrome}>
-              <span>
-                <FileCheck2 size={17} />
-                Project workflow
-              </span>
-              {scrollLinked && (
-                <span className={styles.scrollHint}>
-                  Scroll to explore <ArrowDown size={14} />
+          <div className={styles.card}>
+            <motion.div
+              className={styles.backdrop}
+              style={scrollLinked ? { clipPath: aperture } : undefined}
+              aria-hidden="true"
+            />
+            <motion.div
+              className={styles.stage}
+              style={scrollLinked ? { scale } : undefined}
+            >
+              <header className={styles.chrome}>
+                <span>
+                  <FileCheck2 size={17} />
+                  Project workflow
                 </span>
-              )}
-            </header>
-            <div className={styles.scenes}>
-              {chapters.map((chapter, index) => (
-                <Scene
-                  key={chapter.name}
-                  chapter={chapter}
-                  active={active === index}
-                  progress={scrollYProgress}
-                  scrollLinked={scrollLinked}
-                />
-              ))}
-            </div>
-            <div className={styles.controls}>
-              <nav className={styles.chapters} aria-label="Project workflow chapters">
+                {scrollLinked && (
+                  <span className={styles.scrollHint}>
+                    Scroll to explore <ArrowDown size={14} />
+                  </span>
+                )}
+              </header>
+              <div className={styles.scenes}>
                 {chapters.map((chapter, index) => (
-                  <button
-                    type="button"
+                  <Scene
                     key={chapter.name}
-                    aria-current={index === active ? 'step' : undefined}
-                    onClick={() => showChapter(index)}
-                  >
-                    <chapter.icon size={15} />
-                    <span>{chapter.name}</span>
-                    {index === active && (
-                      <ArrowUpRight
-                        className={styles.chapterArrow}
-                        size={13}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
+                    chapter={chapter}
+                    active={active === index}
+                    progress={scrollYProgress}
+                    scrollLinked={scrollLinked}
+                  />
                 ))}
-              </nav>
-              {scrollLinked && (
-                <div className={styles.progress} aria-hidden="true">
-                  <motion.i style={{ scaleX: scrollYProgress }} />
-                </div>
-              )}
-            </div>
-          </motion.div>
+              </div>
+              <div className={styles.controls}>
+                <nav className={styles.chapters} aria-label="Project workflow chapters">
+                  {chapters.map((chapter, index) => (
+                    <button
+                      type="button"
+                      key={chapter.name}
+                      aria-current={index === active ? 'step' : undefined}
+                      onClick={() => showChapter(index)}
+                    >
+                      <chapter.icon size={15} />
+                      <span>{chapter.name}</span>
+                      {index === active && (
+                        <ArrowUpRight
+                          className={styles.chapterArrow}
+                          size={13}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  ))}
+                </nav>
+                {scrollLinked && (
+                  <div className={styles.progress} aria-hidden="true">
+                    <motion.i style={{ scaleX: scrollYProgress }} />
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
         </div>
       </div>
     </section>

@@ -286,8 +286,8 @@ export function DeveloperMarketplace() {
                 )}
 
                 {/* Card Footer */}
-                <div className="flex items-center justify-between gap-2 pt-1 text-[12px] xl:text-[13px]">
-                  <div className="flex items-center gap-3 xl:gap-4 min-w-0 text-[#344054]">
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pt-1 text-[12px] xl:text-[13px]">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 xl:gap-4 min-w-0 text-[#344054]">
                     {dev.experienceYears > 0 && (
                       <span className="inline-flex items-center gap-1 whitespace-nowrap">
                         <Briefcase className="w-3.5 h-3.5 text-[#475467]" />
@@ -332,7 +332,7 @@ export function DeveloperMarketplace() {
             : 'Showing 0 developers'}
         </span>
 
-        <nav aria-label="Developer pagination" className="flex items-center gap-2">
+        <nav aria-label="Developer pagination" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             disabled={safePage <= 1}
