@@ -5,6 +5,7 @@ import { CheckCircle2, GitPullRequest, Plus } from 'lucide-react';
 import type { ClientProject, PriorityLevel } from '@/types/workspace';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 
 export function ChangeRequestsTab({ project }: { project: ClientProject }) {
   const { submitChangeRequest, updateChangeRequestStatus } = useClientWorkspace();
@@ -15,22 +16,28 @@ export function ChangeRequestsTab({ project }: { project: ClientProject }) {
   const [reason, setReason] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('Medium');
+  const [submitting, setSubmitting] = useState(false);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
-    submitChangeRequest(project.id, {
-      title,
-      relatedRequirement: relatedRequirement || 'General Scope',
-      reason: reason || 'Updated project priority',
-      description,
-      priority,
-    });
-    setTitle('');
-    setRelatedRequirement('');
-    setReason('');
-    setDescription('');
-    setShowForm(false);
+    if (!title.trim() || !description.trim() || submitting) return;
+    setSubmitting(true);
+    try {
+      submitChangeRequest(project.id, {
+        title,
+        relatedRequirement: relatedRequirement || 'General Scope',
+        reason: reason || 'Updated project priority',
+        description,
+        priority,
+      });
+      setTitle('');
+      setRelatedRequirement('');
+      setReason('');
+      setDescription('');
+      setShowForm(false);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -112,9 +119,11 @@ export function ChangeRequestsTab({ project }: { project: ClientProject }) {
             </button>
             <button
               type="submit"
-              className="h-9 px-4 br-dash-primary-btn text-[13px] font-medium cursor-pointer"
+              disabled={submitting}
+              className="h-9 min-w-[136px] px-4 br-dash-primary-btn text-[13px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65"
             >
-              Submit Request
+              {submitting && <ButtonSpinner className="w-3.5 h-3.5" />}
+              <span>{submitting ? 'Submitting...' : 'Submit Request'}</span>
             </button>
           </div>
         </form>

@@ -170,8 +170,15 @@ export async function POST(request: NextRequest) {
     } else if (insertError && !isSchemaMissingError(insertError)) {
       logServerEvent('warn', 'clarify_supabase_insert_failed', {
         code: insertError.code,
+        message: insertError.message,
         userId: auth.user.id,
       });
+      return apiError(
+        500,
+        'INTERNAL_ERROR',
+        `Unable to save your project to the database: ${insertError.message}`,
+        { logContext: { code: insertError.code, userId: auth.user.id } }
+      );
     }
 
     logServerEvent('info', 'ai_clarify_completed', {

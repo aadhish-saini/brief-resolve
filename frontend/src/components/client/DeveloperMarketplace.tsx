@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Loader2,
   MapPin,
   Star,
   Users,
@@ -15,6 +14,7 @@ import {
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import type { MarketplaceDeveloper } from '@/data/developer-profiles';
+import { CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
 const PAGE_SIZE = 6;
 
@@ -154,12 +154,10 @@ export function DeveloperMarketplace() {
       {/* 3-Column Real Developer Cards Grid */}
       <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden dev-scroll px-0.5">
         {loading ? (
-          <div className="dev-box h-full min-h-[220px] grid place-items-center p-8 text-center">
-            <div className="inline-flex items-center gap-2.5 text-[14px] text-[#475467]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#2f6bff]" />
-              Loading registered developers...
-            </div>
-          </div>
+          <CardGridSkeleton
+            count={6}
+            className="h-full min-h-0 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2 gap-3 xl:gap-[17px]"
+          />
         ) : loadError ? (
           <div className="dev-box h-full min-h-[220px] grid place-items-center p-8 text-center">
             <div className="max-w-md">

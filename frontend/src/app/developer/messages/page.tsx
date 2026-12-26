@@ -1,28 +1,38 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
-  CheckCheck,
   FolderKanban,
   Info,
   Loader2,
   MessageSquare,
   Paperclip,
+  RotateCcw,
   Search,
   Send,
   X,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { MessageStatusTicks } from '@/components/chat/MessageStatusTicks';
+import { getMessageStatus } from '@/lib/chat/messages';
 
 function DeveloperMessagesContent() {
   const searchParams = useSearchParams();
   const requestedConvId = searchParams.get('conversationId') || '';
 
-  const { conversations, loading, sendMessage, markConversationRead } =
-    useDeveloperWorkspace();
+  const {
+    conversations,
+    loading,
+    realtimeStatus,
+    messagesLoadingId,
+    loadConversationMessages,
+    sendMessage,
+    retryMessage,
+    markConversationRead,
+  } = useDeveloperWorkspace();
 
   const [selectedId, setSelectedId] = useState<string>(requestedConvId);
   const [search, setSearch] = useState('');
@@ -31,19 +41,22 @@ function DeveloperMessagesContent() {
 
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<string | undefined>();
-  const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastReadBatchRef = useRef<string>('');
+  const prevThreadIdRef = useRef<string>('');
+  const prevMsgCountRef = useRef<number>(0);
 
+  // Pick initial or URL-requested thread without re-marking read on every render
   useEffect(() => {
     if (requestedConvId && conversations.some((c) => c.id === requestedConvId)) {
       setSelectedId(requestedConvId);
-      markConversationRead(requestedConvId);
     } else if (!selectedId && conversations[0]) {
       setSelectedId(conversations[0].id);
     }
-  }, [requestedConvId, conversations, selectedId, markConversationRead]);
+  }, [requestedConvId, conversations, selectedId]);
 
   const filteredThreads = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -62,30 +75,130 @@ function DeveloperMessagesContent() {
   const activeThread =
     conversations.find((c) => c.id === selectedId) ?? filteredThreads[0] ?? null;
 
+  // Fetch recent message page whenever active conversation changes (never reloads whole chat)
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (!activeThread?.id) return;
+    void loadConversationMessages(activeThread.id);
+  }, [activeThread?.id, loadConversationMessages]);
+
+  // Batch & mark incoming messages as read ONLY when conversation is active AND tab is visible
+  const flushVisibleReadReceipts = useCallback(() => {
+    if (!activeThread) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      return;
+    }
+
+    const unreadIds = activeThread.messages
+      .filter((m) => m.sender !== 'developer' && !m.readAt && !m.id.startsWith('tmp-'))
+      .map((m) => m.id);
+
+    if (unreadIds.length === 0) {
+      if (activeThread.unreadCount > 0 && activeThread.messagesLoaded) {
+        void markConversationRead(activeThread.id);
+      }
+      return;
+    }
+
+    const batchKey = `${activeThread.id}:${unreadIds.join(',')}`;
+    if (lastReadBatchRef.current === batchKey) return;
+    lastReadBatchRef.current = batchKey;
+
+    void markConversationRead(activeThread.id, unreadIds);
+  }, [activeThread, markConversationRead]);
+
+  useEffect(() => {
+    flushVisibleReadReceipts();
+    const handleVisibilityOrFocus = () => flushVisibleReadReceipts();
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [flushVisibleReadReceipts]);
+
+  // Scroll to bottom when switching threads or when a new message arrives at the end
+  useEffect(() => {
+    if (!activeThread) return;
+    const isNewThread = prevThreadIdRef.current !== activeThread.id;
+    const msgCount = activeThread.messages.length;
+    const container = scrollContainerRef.current;
+    const nearBottom = container
+      ? container.scrollHeight - container.scrollTop - container.clientHeight < 180
+      : true;
+
+    if (isNewThread || (msgCount > prevMsgCountRef.current && nearBottom)) {
+      bottomRef.current?.scrollIntoView({
+        behavior: isNewThread ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    }
+
+    prevThreadIdRef.current = activeThread.id;
+    prevMsgCountRef.current = msgCount;
   }, [activeThread?.id, activeThread?.messages.length]);
 
   function handleSelect(id: string) {
+    lastReadBatchRef.current = '';
     setSelectedId(id);
-    markConversationRead(id);
+    setSendError(null);
   }
 
-  async function handleSend(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!activeThread || (!draft.trim() && !attachment) || sending) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      await sendMessage(activeThread.id, draft, attachment);
-      setDraft('');
-      setAttachment(undefined);
-    } catch (err) {
-      setSendError(err instanceof Error ? err.message : 'Unable to send message.');
-    } finally {
-      setSending(false);
-    }
+  async function handleLoadEarlier() {
+    if (!activeThread?.oldestCursor || messagesLoadingId === activeThread.id) return;
+    const container = scrollContainerRef.current;
+    const prevScrollHeight = container?.scrollHeight ?? 0;
+
+    await loadConversationMessages(activeThread.id, { before: activeThread.oldestCursor });
+
+    requestAnimationFrame(() => {
+      if (container) {
+        container.scrollTop = container.scrollHeight - prevScrollHeight;
+      }
+    });
   }
+
+  function handleSend(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!activeThread || (!draft.trim() && !attachment)) return;
+
+    const textToSend = draft;
+    const attachmentToSend = attachment;
+
+    // Clear composer immediately for instant WhatsApp-like feel
+    setDraft('');
+    setAttachment(undefined);
+    setSendError(null);
+    if (fileRef.current) fileRef.current.value = '';
+
+    // Optimistically renders synchronously; persists asynchronously
+    void sendMessage(activeThread.id, textToSend, attachmentToSend).then(() => {
+      // Errors are surfaced inline on the message bubble with a Retry action
+    });
+
+    requestAnimationFrame(() => {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    });
+  }
+
+  const statusMeta =
+    realtimeStatus === 'connected'
+      ? {
+          label: 'Supabase Realtime connected',
+          className: 'bg-[#e6f9ed] border-[#22C55E]/40 text-[#15803d]',
+          dot: 'bg-[#22C55E]',
+        }
+      : realtimeStatus === 'offline'
+      ? {
+          label: 'Offline — messages will retry',
+          className: 'bg-[#fdf0f2] border-[#f5c2c7] text-[#b42318]',
+          dot: 'bg-[#f04438]',
+        }
+      : {
+          label: realtimeStatus === 'reconnecting' ? 'Reconnecting...' : 'Connecting...',
+          className: 'bg-[#fef6e6] border-[#f7d794] text-[#b54708]',
+          dot: 'bg-[#f79009]',
+        };
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
@@ -100,9 +213,11 @@ function DeveloperMessagesContent() {
           </p>
         </div>
 
-        <span className="dev-ui-noselect inline-flex items-center gap-1.5 rounded-full bg-[#e6f9ed] border border-[#22C55E]/40 text-[#15803d] px-3 py-1 text-[11.5px] font-medium">
-          <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-          Supabase Realtime connected
+        <span
+          className={`dev-ui-noselect inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium ${statusMeta.className}`}
+        >
+          <span className={`w-2 h-2 rounded-full ${statusMeta.dot}`} />
+          {statusMeta.label}
         </span>
       </div>
 
@@ -157,7 +272,7 @@ function DeveloperMessagesContent() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto dev-scroll divide-y divide-[#dbe8f6]">
-            {loading ? (
+            {loading && conversations.length === 0 ? (
               <div className="p-8 flex items-center justify-center gap-2 text-[13px] text-[#475467]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
                 Loading conversations...
@@ -173,6 +288,7 @@ function DeveloperMessagesContent() {
             ) : (
               filteredThreads.map((conv) => {
                 const lastMsg = conv.messages[conv.messages.length - 1];
+                const previewText = lastMsg?.text ?? conv.lastMessagePreview ?? 'No messages yet.';
                 const isSelected = activeThread?.id === conv.id;
                 const isProjectChat = Boolean(conv.projectId);
 
@@ -225,9 +341,7 @@ function DeveloperMessagesContent() {
                       </div>
 
                       <div className="flex items-center justify-between gap-2 mt-1">
-                        <p className="text-[12px] text-[#475467] truncate">
-                          {lastMsg?.text ?? 'No messages yet.'}
-                        </p>
+                        <p className="text-[12px] text-[#475467] truncate">{previewText}</p>
                         {conv.unreadCount > 0 && (
                           <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#f0282d] text-white text-[10px] font-semibold grid place-items-center shrink-0">
                             {conv.unreadCount}
@@ -244,7 +358,7 @@ function DeveloperMessagesContent() {
 
         {/* Right Conversation Panel */}
         <section className="lg:col-span-8 h-full min-h-0 flex flex-col overflow-hidden relative">
-          {loading && requestedConvId ? (
+          {loading && conversations.length === 0 && requestedConvId ? (
             <div className="flex-1 grid place-items-center p-8 text-center">
               <div className="inline-flex items-center gap-2 text-[13.5px] text-[#475467]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
@@ -308,17 +422,44 @@ function DeveloperMessagesContent() {
 
               {/* Message History + optional Details Pane */}
               <div className="flex-1 min-h-0 flex overflow-hidden">
-                <div className="flex-1 min-h-0 overflow-y-auto dev-scroll p-4 sm:p-5 flex flex-col gap-3">
-                  {activeThread.messages.length === 0 ? (
+                <div
+                  ref={scrollContainerRef}
+                  className="flex-1 min-h-0 overflow-y-auto dev-scroll p-4 sm:p-5 flex flex-col gap-3"
+                >
+                  {activeThread.hasMore && (
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={handleLoadEarlier}
+                        disabled={messagesLoadingId === activeThread.id}
+                        className="h-7 px-3 rounded-full bg-[#e8f4fc] hover:bg-[#d6ecfa] border border-[#d3e2f3] text-[11.5px] font-medium text-[#1457e6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {messagesLoadingId === activeThread.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : null}
+                        Load earlier messages
+                      </button>
+                    </div>
+                  )}
+
+                  {!activeThread.messagesLoaded &&
+                  messagesLoadingId === activeThread.id &&
+                  activeThread.messages.length === 0 ? (
+                    <div className="my-auto flex items-center justify-center gap-2 text-[13px] text-[#475467]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
+                      Loading messages...
+                    </div>
+                  ) : activeThread.messages.length === 0 ? (
                     <p className="text-[13.5px] text-[#667085] text-center my-auto">
                       No messages yet. Start the discussion below.
                     </p>
                   ) : (
                     activeThread.messages.map((msg) => {
                       const isDev = msg.sender === 'developer';
+                      const status = getMessageStatus(msg);
                       return (
                         <div
-                          key={msg.id}
+                          key={msg.clientMessageId || msg.id}
                           className={`flex flex-col max-w-[82%] ${
                             isDev ? 'self-end items-end' : 'self-start items-start'
                           }`}
@@ -326,7 +467,11 @@ function DeveloperMessagesContent() {
                           <div
                             className={`rounded-[14px] px-4 py-2.5 text-[13.5px] leading-relaxed ${
                               isDev
-                                ? 'bg-[#2f6bff] text-white'
+                                ? status === 'failed'
+                                  ? 'bg-[#b42318] text-white'
+                                  : status === 'sending'
+                                  ? 'bg-[#2f6bff]/85 text-white'
+                                  : 'bg-[#2f6bff] text-white'
                                 : 'bg-[#e8f4fc] border border-[#d3e2f3] text-[#101828]'
                             }`}
                           >
@@ -339,8 +484,31 @@ function DeveloperMessagesContent() {
                             )}
                           </div>
                           <span className="mt-1 text-[11px] text-[#667085] inline-flex items-center gap-1">
-                            {msg.timestamp}
-                            {isDev && <CheckCheck className="w-3 h-3 text-[#14B8A6]" />}
+                            {status === 'failed' ? (
+                              <>
+                                <span className="text-[#b42318]">
+                                  {msg.errorMessage || 'Failed to send'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void retryMessage(
+                                      activeThread.id,
+                                      msg.clientMessageId || msg.id
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-[#2f6bff] font-medium hover:underline cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  Retry
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {msg.timestamp}
+                                {isDev && <MessageStatusTicks status={status} />}
+                              </>
+                            )}
                           </span>
                         </div>
                       );
@@ -394,7 +562,7 @@ function DeveloperMessagesContent() {
                         <span className="block text-[11px] text-[#667085] uppercase">
                           Messages
                         </span>
-                        <span>{activeThread.messages.length} total</span>
+                        <span>{activeThread.messages.length} loaded</span>
                       </div>
                     </div>
                   </aside>
@@ -436,14 +604,9 @@ function DeveloperMessagesContent() {
                 />
                 <button
                   type="submit"
-                  disabled={sending}
-                  className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+                  className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0"
                 >
-                  {sending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
+                  <Send className="w-4 h-4" />
                   <span className="hidden sm:inline">Send</span>
                 </button>
               </form>

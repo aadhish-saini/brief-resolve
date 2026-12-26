@@ -302,10 +302,10 @@
 }
 .br-replica-landing .hero h1 {
   margin: 14px auto 0;
-  font-size: clamp(31px, 5.7vw, 68px);
-  line-height: 1.065;
-  font-weight: 650;
-  letter-spacing: -0.043em;
+  font-size: clamp(31px, 5vw, 60px);
+  line-height: 1.08;
+  font-weight: 660;
+  letter-spacing: -0.042em;
 }
 .br-replica-landing .hero-copy p {
   max-width: 562px;
@@ -410,9 +410,10 @@
 .br-replica-landing .section-copy h2,
 .br-replica-landing .final-cta h2 {
   margin-top: 13px;
-  font-size: clamp(29px, 5vw, 53px);
-  font-weight: 810;
-  letter-spacing: -0.055em;
+  font-size: clamp(28px, 4.2vw, 46px);
+  font-weight: 760;
+  letter-spacing: -0.042em;
+  line-height: 1.12;
 }
 .br-replica-landing .section-copy p,
 .br-replica-landing .final-cta p {

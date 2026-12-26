@@ -65,17 +65,30 @@ export async function requireApiAuth(
     };
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('user_id', user.id)
-    .maybeSingle();
+  const appMeta = (user.app_metadata ?? null) as Record<string, unknown> | null;
+  const hasLockedJwtRole =
+    appMeta?.role_pending !== true &&
+    (appMeta?.role === 'client' || appMeta?.role === 'developer');
+
+  let profileRole: unknown = null;
+  let profileRowFound = false;
+
+  if (!hasLockedJwtRole) {
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    profileRole = profile?.role;
+    profileRowFound = Boolean(profile) && !profileError;
+  }
 
   const resolved = resolveAuthoritativeRole({
-    profileRole: profile?.role,
-    appMetadata: (user.app_metadata ?? null) as Record<string, unknown> | null,
+    profileRole,
+    appMetadata: appMeta,
     userMetadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
-    profileRowFound: Boolean(profile) && !profileError,
+    profileRowFound,
   });
 
   if (!resolved.role) {

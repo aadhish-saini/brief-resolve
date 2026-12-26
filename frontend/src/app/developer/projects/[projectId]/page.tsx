@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { ListSkeleton, SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 type DevTab =
   | 'overview'
@@ -37,6 +38,7 @@ export default function DeveloperProjectWorkspacePage() {
     projects,
     files,
     conversations,
+    loading,
     submitDeliverable,
     respondToChangeRequest,
     sendMessage,
@@ -56,6 +58,20 @@ export default function DeveloperProjectWorkspacePage() {
   }, [initialTab]);
 
   const project = projects.find((p) => p.id === params.projectId);
+  if (loading && !project) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="dev-box p-5 space-y-3">
+          <SkeletonBlock className="h-4 w-32 bg-[#e8f1fb]" />
+          <SkeletonBlock className="h-7 w-2/3" />
+          <SkeletonBlock className="h-3.5 w-1/2 bg-[#e8f1fb]" />
+        </div>
+        <div className="dev-box p-5">
+          <ListSkeleton rows={4} />
+        </div>
+      </div>
+    );
+  }
   if (!project) {
     return (
       <div className="dev-box p-10 text-center">

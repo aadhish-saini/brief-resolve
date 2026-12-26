@@ -1,0 +1,278 @@
+/* BriefResolve Client Dashboard — Exact Visual Language from dashboard (1).html
+ * Fixed-viewport app shell: zero browser-level vertical or horizontal scrolling.
+ */
+
+html:has(.br-dash-canvas),
+body:has(.br-dash-canvas) {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  scroll-behavior: auto;
+}
+
+.br-dash-canvas,
+.br-dash-canvas *,
+.br-dash-canvas *::before,
+.br-dash-canvas *::after {
+  box-sizing: border-box;
+}
+
+.br-dash-canvas {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  background: linear-gradient(180deg, #cbe7f9 0%, #c2e3f9 100%);
+  color: #171d22;
+  font-family: Inter, var(--font-inter), Arial, sans-serif;
+  overflow: hidden;
+}
+
+.br-dash-rail {
+  background: rgba(190, 227, 250, 0.62);
+  border-radius: 18px;
+}
+
+.br-dash-shell {
+  background: linear-gradient(90deg, rgba(184, 227, 251, 0.95) 0%, #d2ebfa 45%, #dcedf9 100%);
+  border-radius: 18px;
+}
+
+.br-dash-inner {
+  background: rgba(208, 232, 248, 0.55);
+  border-radius: 18px;
+}
+
+.br-dash-topbar {
+  background: #dbeefb;
+  border-radius: 14px;
+}
+
+.br-dash-card {
+  background: rgba(226, 241, 251, 0.75);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(80, 140, 180, 0.07);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+}
+
+.br-dash-card-hover:hover {
+  background: rgba(232, 244, 252, 0.92);
+  box-shadow: 0 6px 20px rgba(80, 140, 180, 0.13);
+  transform: translateY(-1px);
+}
+
+.br-dash-panel {
+  background: rgba(226, 241, 251, 0.75);
+  border-radius: 14px;
+  transition: box-shadow 0.22s ease;
+}
+
+.br-dash-divider {
+  background: #c3dceb;
+  height: 1px;
+  flex-shrink: 0;
+}
+
+.br-dash-nav-btn {
+  border-radius: 10px;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.br-dash-nav-btn:hover {
+  background: rgba(10, 115, 255, 0.08);
+  color: #171d22;
+}
+
+.br-dash-nav-btn:active {
+  background: rgba(10, 115, 255, 0.16);
+  transform: scale(0.99);
+}
+
+.br-dash-nav-active {
+  background: #d3eafa;
+  color: #171d22;
+  font-weight: 500;
+}
+
+.br-dash-sub-active {
+  background: #d6ecfa;
+  color: #171d22;
+  font-weight: 500;
+}
+
+.br-dash-rail-active {
+  background: #a9d3ee;
+}
+
+.br-dash-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #8da8ba #bcd3e1;
+  overscroll-behavior: contain;
+}
+
+.br-dash-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.br-dash-scroll::-webkit-scrollbar-track {
+  background: #bcd3e1;
+  border-radius: 2px;
+}
+
+.br-dash-scroll::-webkit-scrollbar-thumb {
+  background: #8da8ba;
+  border-radius: 2px;
+}
+
+.br-dash-fade-bottom {
+  background: linear-gradient(180deg, rgba(218, 237, 250, 0) 0%, #dbeefa 100%);
+  pointer-events: none;
+}
+
+.br-dash-modal {
+  background: #eef8ff;
+  color: #171d22;
+  border-radius: 16px;
+  border: 1px solid #a9cbe0;
+  box-shadow: 0 20px 60px rgba(11, 41, 64, 0.26);
+  animation: br-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.br-dash-dropdown {
+  background: #eef8ff;
+  border: 1px solid #b8d6ea;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(11, 41, 64, 0.16);
+  animation: br-drop-in 0.18s ease-out both;
+}
+
+.br-dash-input {
+  background: #e8f4fc;
+  border: 1px solid #a9cbe0;
+  border-radius: 10px;
+  color: #171d22;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.br-dash-input::placeholder {
+  color: #7b8a96;
+}
+
+.br-dash-input:focus {
+  outline: none;
+  background: #f2f9fe;
+  border-color: #0a73ff;
+  box-shadow: 0 0 0 3px rgba(10, 115, 255, 0.15);
+}
+
+.br-dash-primary-btn {
+  background: #0a73ff;
+  color: #ffffff;
+  border-radius: 10px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.br-dash-primary-btn:hover {
+  background: #0062e6;
+  box-shadow: 0 6px 16px rgba(10, 115, 255, 0.26);
+}
+
+.br-dash-primary-btn:active {
+  transform: scale(0.98);
+}
+
+.br-dash-outline-btn {
+  background: rgba(232, 244, 252, 0.85);
+  border: 1px solid #a9cbe0;
+  color: #171d22;
+  border-radius: 10px;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.br-dash-outline-btn:hover {
+  background: #e6f3fc;
+  border-color: #0a73ff;
+  box-shadow: 0 3px 10px rgba(10, 115, 255, 0.12);
+}
+
+.br-dash-enter {
+  animation: br-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.br-dash-tab-panel {
+  animation: br-tab-in 0.22s ease-out both;
+}
+
+.br-dash-canvas .br-draw-path path {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 0;
+  animation: br-draw 1.4s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes br-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes br-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes br-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes br-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes br-draw {
+  from {
+    stroke-dashoffset: 320;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-dash-canvas *,
+  .br-dash-canvas *::before,
+  .br-dash-canvas *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

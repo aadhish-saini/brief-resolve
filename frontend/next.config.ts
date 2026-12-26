@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 import path from 'node:path';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -34,27 +35,32 @@ const securityHeaders = [
     : []),
 ];
 
-const nextConfig: NextConfig = {
-  outputFileTracingRoot: path.join(__dirname),
-  images: {
-    unoptimized: true,
-    remotePatterns: [
-      { protocol: 'https', hostname: '**.supabase.co' },
-      { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
-      { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
-    ],
-  },
-  experimental: {
-    optimizePackageImports: ['lucide-react'],
-  },
-  async headers() {
-    return [
-      {
-        source: '/:path*',
-        headers: securityHeaders,
-      },
-    ];
-  },
-};
+export default function nextConfig(phase: string): NextConfig {
+  const isDevServer = phase === PHASE_DEVELOPMENT_SERVER;
 
-export default nextConfig;
+  return {
+    // Isolate `next dev` (.next-dev) from `next build` / `next start` (.next)
+    // so concurrent builds or cache cleanups never corrupt a running dev server.
+    distDir: isDevServer ? '.next-dev' : '.next',
+    outputFileTracingRoot: path.join(__dirname),
+    images: {
+      unoptimized: true,
+      remotePatterns: [
+        { protocol: 'https', hostname: '**.supabase.co' },
+        { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
+        { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
+      ],
+    },
+    experimental: {
+      optimizePackageImports: ['lucide-react'],
+    },
+    async headers() {
+      return [
+        {
+          source: '/:path*',
+          headers: securityHeaders,
+        },
+      ];
+    },
+  };
+}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { ClientProject, ProjectInputDocument } from '@/types/workspace';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
+import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 
 interface InputWorkspaceTabProps {
   project: ClientProject;
@@ -33,30 +34,44 @@ export function InputWorkspaceTab({
   const [newLink, setNewLink] = useState('');
   const [documents, setDocuments] = useState<ProjectInputDocument[]>(project.inputs.documents);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   function handleSaveDraft() {
-    saveProjectInputs(project.id, {
-      description,
-      pastedConversation,
-      requirements,
-      referenceLinks,
-      documents,
-    });
-    setSavedNotice('Draft saved.');
-    window.setTimeout(() => setSavedNotice(null), 2400);
+    if (savingDraft || analyzing) return;
+    setSavingDraft(true);
+    try {
+      saveProjectInputs(project.id, {
+        description,
+        pastedConversation,
+        requirements,
+        referenceLinks,
+        documents,
+      });
+      setSavedNotice('Draft saved.');
+      window.setTimeout(() => setSavedNotice(null), 2400);
+    } finally {
+      window.setTimeout(() => setSavingDraft(false), 180);
+    }
   }
 
   function handleAnalyze() {
-    saveProjectInputs(project.id, {
-      description,
-      pastedConversation,
-      requirements,
-      referenceLinks,
-      documents,
-    });
-    runMockAiAnalysis(project.id);
-    onGoToClarification();
+    if (analyzing || savingDraft) return;
+    setAnalyzing(true);
+    try {
+      saveProjectInputs(project.id, {
+        description,
+        pastedConversation,
+        requirements,
+        referenceLinks,
+        documents,
+      });
+      runMockAiAnalysis(project.id);
+      onGoToClarification();
+    } finally {
+      setAnalyzing(false);
+    }
   }
 
   function handleAddLink() {
@@ -236,19 +251,21 @@ export function InputWorkspaceTab({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            disabled={savingDraft || analyzing}
             onClick={handleSaveDraft}
-            className="h-10 px-4 br-dash-outline-btn text-[13.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-10 min-w-[126px] px-4 br-dash-outline-btn text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65"
           >
-            <Save className="w-4 h-4" />
-            Save Draft
+            {savingDraft ? <ButtonSpinner className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+            <span>{savingDraft ? 'Saving...' : 'Save Draft'}</span>
           </button>
           <button
             type="button"
+            disabled={analyzing || savingDraft}
             onClick={handleAnalyze}
-            className="h-10 px-5 br-dash-primary-btn text-[13.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-10 min-w-[156px] px-5 br-dash-primary-btn text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-65"
           >
-            <Sparkles className="w-4 h-4" />
-            Analyze with AI
+            {analyzing ? <ButtonSpinner className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+            <span>{analyzing ? 'Analyzing...' : 'Analyze with AI'}</span>
           </button>
         </div>
       </div>

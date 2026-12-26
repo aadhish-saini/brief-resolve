@@ -14,14 +14,18 @@ import {
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import type { DevProjectRequest } from '@/types/developer-workspace';
+import { ButtonSpinner, CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
 type FilterTab = 'pending' | 'accepted' | 'declined' | 'all';
 
 export default function DeveloperRequestsPage() {
-  const { requests, searchQuery, acceptRequest, declineRequest } = useDeveloperWorkspace();
+  const { requests, loading, searchQuery, acceptRequest, declineRequest } = useDeveloperWorkspace();
   const [tab, setTab] = useState<FilterTab>('pending');
   const [selected, setSelected] = useState<DevProjectRequest | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [busyAction, setBusyAction] = useState<{ id: string; action: 'accept' | 'decline' } | null>(
+    null
+  );
 
   const counts = useMemo(
     () => ({
@@ -47,21 +51,37 @@ export default function DeveloperRequestsPage() {
     });
   }, [requests, tab, searchQuery]);
 
-  function notify(message: string) {
-    setFeedback(message);
-    window.setTimeout(() => setFeedback(null), 3200);
+  function notify(text: string, tone: 'ok' | 'err' = 'ok') {
+    setFeedback({ tone, text });
+    window.setTimeout(() => setFeedback(null), 3600);
   }
 
-  function handleAccept(req: DevProjectRequest) {
-    acceptRequest(req.id);
-    setSelected(null);
-    notify(`Accepted "${req.projectTitle}". It is now available in My Projects.`);
+  async function handleAccept(req: DevProjectRequest) {
+    if (busyAction) return;
+    setBusyAction({ id: req.id, action: 'accept' });
+    try {
+      await acceptRequest(req.id);
+      setSelected(null);
+      notify(`Accepted "${req.projectTitle}". It is now available in My Projects.`, 'ok');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to accept request.', 'err');
+    } finally {
+      setBusyAction(null);
+    }
   }
 
-  function handleDecline(req: DevProjectRequest) {
-    declineRequest(req.id);
-    setSelected(null);
-    notify(`Declined "${req.projectTitle}".`);
+  async function handleDecline(req: DevProjectRequest) {
+    if (busyAction) return;
+    setBusyAction({ id: req.id, action: 'decline' });
+    try {
+      await declineRequest(req.id);
+      setSelected(null);
+      notify(`Declined "${req.projectTitle}".`, 'ok');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to decline request.', 'err');
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   return (
@@ -86,14 +106,18 @@ export default function DeveloperRequestsPage() {
       {/* Feedback Banner */}
       {feedback && (
         <div
-          role="status"
-          className="shrink-0 rounded-[10px] border border-[#22C55E]/40 bg-[#e6f9ed] px-3.5 py-2 text-[13px] text-[#15803d] flex items-center justify-between gap-2"
+          role={feedback.tone === 'err' ? 'alert' : 'status'}
+          className={`shrink-0 rounded-[10px] border px-3.5 py-2 text-[13px] flex items-center justify-between gap-2 ${
+            feedback.tone === 'err'
+              ? 'border-[#f5c2c7] bg-[#fdf0f2] text-[#b42318]'
+              : 'border-[#22C55E]/40 bg-[#e6f9ed] text-[#15803d]'
+          }`}
         >
-          <span>{feedback}</span>
+          <span>{feedback.text}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-[#15803d] hover:opacity-80 cursor-pointer"
+            className="hover:opacity-80 cursor-pointer"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />
@@ -135,7 +159,12 @@ export default function DeveloperRequestsPage() {
 
       {/* Scrollable Requests List */}
       <div className="flex-1 min-h-0 overflow-y-auto dev-scroll pr-0.5 sm:pr-1">
-        {filtered.length === 0 ? (
+        {loading && requests.length === 0 ? (
+          <CardGridSkeleton
+            count={4}
+            className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 pb-4"
+          />
+        ) : filtered.length === 0 ? (
           <div className="dev-box p-10 text-center">
             <Inbox className="w-8 h-8 text-[#667085] mx-auto mb-2" />
             <h2 className="text-[15px] font-semibold text-[#101828]">
@@ -224,18 +253,35 @@ export default function DeveloperRequestsPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleDecline(req)}
-                        className="dev-btn h-[34px] px-3 text-[12.5px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7]"
+                        disabled={busyAction?.id === req.id}
+                        onClick={() => void handleDecline(req)}
+                        className="dev-btn h-[34px] px-3 text-[12.5px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7] inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                       >
-                        Decline
+                        {busyAction?.id === req.id && busyAction.action === 'decline' && (
+                          <ButtonSpinner className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {busyAction?.id === req.id && busyAction.action === 'decline'
+                            ? 'Declining...'
+                            : 'Decline'}
+                        </span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleAccept(req)}
-                        className="dev-btn dev-blue h-[34px] px-3.5 text-[12.5px] font-medium inline-flex items-center gap-1.5"
+                        disabled={busyAction?.id === req.id}
+                        onClick={() => void handleAccept(req)}
+                        className="dev-btn dev-blue h-[34px] px-3.5 text-[12.5px] font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        Accept Request
+                        {busyAction?.id === req.id && busyAction.action === 'accept' ? (
+                          <ButtonSpinner className="w-3.5 h-3.5" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {busyAction?.id === req.id && busyAction.action === 'accept'
+                            ? 'Accepting...'
+                            : 'Accept Request'}
+                        </span>
                       </button>
                     </div>
                   ) : req.status === 'accepted' ? (
@@ -366,18 +412,35 @@ export default function DeveloperRequestsPage() {
                 <>
                   <button
                     type="button"
-                    onClick={() => handleDecline(selected)}
-                    className="dev-btn h-[36px] px-4 text-[13px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7]"
+                    disabled={busyAction?.id === selected.id}
+                    onClick={() => void handleDecline(selected)}
+                    className="dev-btn h-[36px] px-4 text-[13px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7] inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                   >
-                    Decline Request
+                    {busyAction?.id === selected.id && busyAction.action === 'decline' && (
+                      <ButtonSpinner className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {busyAction?.id === selected.id && busyAction.action === 'decline'
+                        ? 'Declining...'
+                        : 'Decline Request'}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleAccept(selected)}
-                    className="dev-btn dev-blue h-[36px] px-4 text-[13px] font-medium inline-flex items-center gap-1.5"
+                    disabled={busyAction?.id === selected.id}
+                    onClick={() => void handleAccept(selected)}
+                    className="dev-btn dev-blue h-[36px] px-4 text-[13px] font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                   >
-                    <Check className="w-4 h-4" />
-                    Accept Request
+                    {busyAction?.id === selected.id && busyAction.action === 'accept' ? (
+                      <ButtonSpinner className="w-4 h-4" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                    <span>
+                      {busyAction?.id === selected.id && busyAction.action === 'accept'
+                        ? 'Accepting...'
+                        : 'Accept Request'}
+                    </span>
                   </button>
                 </>
               )}

@@ -5,26 +5,30 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
-  CheckCheck,
   FolderKanban,
   Info,
   Loader2,
   MessageSquare,
   Paperclip,
+  RotateCcw,
   Search,
   Send,
   X,
 } from 'lucide-react';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { MessageStatusTicks } from '@/components/chat/MessageStatusTicks';
+import {
+  applyReceiptPatch,
+  createClientMessageId,
+  formatChatTime,
+  getMessageStatus,
+  mergeChatMessages,
+  normalizeChatMessage,
+  type ChatMessageRecord,
+  type RawMessageRow,
+} from '@/lib/chat/messages';
 
-interface LiveChatMessage {
-  id: string;
-  senderId: string | null;
-  isMine: boolean;
-  text: string;
-  createdAt: string;
-  attachmentName?: string;
-}
+type RealtimeState = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
 interface LiveConversation {
   id: string;
@@ -35,18 +39,19 @@ interface LiveConversation {
   projectId: string | null;
   projectName: string | null;
   unreadCount: number;
+  undeliveredCount?: number;
   lastMessagePreview: string;
   lastTimestamp: string;
-  messages: LiveChatMessage[];
+  messagesLoaded?: boolean;
+  hasMore?: boolean;
+  oldestCursor?: string | null;
+  messages: ChatMessageRecord[];
 }
 
-function formatTime(iso: string): string {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return '';
-  }
+function sortThreads(list: LiveConversation[]): LiveConversation[] {
+  return [...list].sort(
+    (a, b) => (Date.parse(b.lastTimestamp) || 0) - (Date.parse(a.lastTimestamp) || 0)
+  );
 }
 
 function ClientChatContent() {
@@ -54,9 +59,11 @@ function ClientChatContent() {
   const requestedConvId = searchParams.get('conversationId') || '';
 
   const [loading, setLoading] = useState(true);
+  const [messagesLoadingId, setMessagesLoadingId] = useState<string | null>(null);
   const [liveUserId, setLiveUserId] = useState<string | null>(null);
   const [threads, setThreads] = useState<LiveConversation[]>([]);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeState>('connecting');
 
   const [selectedId, setSelectedId] = useState<string>(requestedConvId);
   const [search, setSearch] = useState('');
@@ -65,47 +72,263 @@ function ClientChatContent() {
 
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<string | undefined>();
-  const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
   const selectedIdRef = useRef<string>(requestedConvId);
+  const threadsRef = useRef<LiveConversation[]>([]);
+  const pendingDeliveredRef = useRef<Map<string, Set<string>>>(new Map());
+  const deliveredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastReadBatchRef = useRef<string>('');
+  const hadConnectedRef = useRef(false);
+  const prevThreadIdRef = useRef<string>('');
+  const prevMsgCountRef = useRef<number>(0);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
 
-  const loadConversations = useCallback(async (preferredId?: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/conversations', { cache: 'no-store' });
-      const payload = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        schemaReady?: boolean;
-        conversations?: LiveConversation[];
-        error?: string;
-      };
+  useEffect(() => {
+    threadsRef.current = threads;
+  }, [threads]);
 
-      if (!res.ok || !payload.ok) {
-        setLiveError(payload.error || 'Unable to load conversations from server.');
-        setThreads([]);
+  const flushDeliveredAcks = useCallback(async () => {
+    if (deliveredTimerRef.current) {
+      clearTimeout(deliveredTimerRef.current);
+      deliveredTimerRef.current = null;
+    }
+
+    const snapshot = Array.from(pendingDeliveredRef.current.entries());
+    pendingDeliveredRef.current.clear();
+
+    await Promise.all(
+      snapshot.map(async ([convId, idSet]) => {
+        const messageIds = Array.from(idSet);
+        if (messageIds.length === 0) return;
+        try {
+          await fetch(`/api/conversations/${convId}/messages`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delivered', messageIds }),
+          });
+        } catch {
+          // Will be retried on next reconnect/sync
+        }
+      })
+    );
+  }, []);
+
+  const acknowledgeDelivered = useCallback(
+    async (conversationId: string, messageIds?: string[]) => {
+      if (!conversationId) return;
+      if (!messageIds || messageIds.length === 0) {
+        try {
+          await fetch(`/api/conversations/${conversationId}/messages`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delivered' }),
+          });
+        } catch {
+          // Non-fatal
+        }
         return;
       }
 
-      const list = Array.isArray(payload.conversations) ? payload.conversations : [];
-      setThreads(list);
-      setLiveError(payload.schemaReady === false ? payload.error || null : null);
-
-      const targetId = preferredId || selectedIdRef.current;
-      if (targetId && list.some((t) => t.id === targetId)) {
-        setSelectedId(targetId);
-      } else if (!selectedIdRef.current && list[0]) {
-        setSelectedId(list[0].id);
+      const existing = pendingDeliveredRef.current.get(conversationId) ?? new Set<string>();
+      for (const id of messageIds) {
+        if (!id.startsWith('tmp-')) existing.add(id);
       }
-    } catch (err) {
-      setLiveError(err instanceof Error ? err.message : 'Network error loading conversations.');
-    } finally {
-      setLoading(false);
-    }
+      pendingDeliveredRef.current.set(conversationId, existing);
+
+      if (!deliveredTimerRef.current) {
+        deliveredTimerRef.current = setTimeout(() => {
+          void flushDeliveredAcks();
+        }, 80);
+      }
+    },
+    [flushDeliveredAcks]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (deliveredTimerRef.current) clearTimeout(deliveredTimerRef.current);
+    };
+  }, []);
+
+  const loadConversations = useCallback(
+    async (preferredId?: string, silent = false) => {
+      if (!silent) setLoading(true);
+      try {
+        const res = await fetch('/api/conversations', { cache: 'no-store' });
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          schemaReady?: boolean;
+          conversations?: Array<Partial<LiveConversation> & { id: string }>;
+          error?: string;
+        };
+
+        if (!res.ok || !payload.ok) {
+          if (!silent) {
+            setLiveError(payload.error || 'Unable to load conversations from server.');
+            setThreads([]);
+          }
+          return;
+        }
+
+        const rawList = Array.isArray(payload.conversations) ? payload.conversations : [];
+        setLiveError(payload.schemaReady === false ? payload.error || null : null);
+
+        // Preserve any loaded thread messages & optimistic pending messages
+        setThreads((prev) => {
+          const prevMap = new Map(prev.map((t) => [t.id, t]));
+          const next = rawList.map((c) => {
+            const existing = prevMap.get(c.id);
+            const undeliveredCount = Number(c.undeliveredCount ?? 0);
+            if (undeliveredCount > 0) {
+              void acknowledgeDelivered(c.id);
+            }
+            return {
+              id: c.id,
+              otherUserId: c.otherUserId ?? existing?.otherUserId ?? null,
+              otherName: c.otherName ?? existing?.otherName ?? 'Developer',
+              otherInitials: c.otherInitials ?? existing?.otherInitials ?? 'DV',
+              otherAvatarUrl: c.otherAvatarUrl ?? existing?.otherAvatarUrl ?? null,
+              projectId: c.projectId ?? null,
+              projectName: c.projectName ?? null,
+              unreadCount: Number(c.unreadCount ?? 0),
+              undeliveredCount,
+              lastMessagePreview: c.lastMessagePreview ?? existing?.lastMessagePreview ?? '',
+              lastTimestamp: c.lastTimestamp ?? existing?.lastTimestamp ?? '',
+              messagesLoaded: existing?.messagesLoaded ?? false,
+              hasMore: existing?.hasMore ?? false,
+              oldestCursor: existing?.oldestCursor ?? null,
+              messages: existing?.messages ?? [],
+            };
+          });
+          return sortThreads(next);
+        });
+
+        const targetId = preferredId || selectedIdRef.current;
+        if (targetId && rawList.some((t) => t.id === targetId)) {
+          setSelectedId(targetId);
+        } else if (!selectedIdRef.current && rawList[0]) {
+          setSelectedId(rawList[0].id);
+        }
+      } catch (err) {
+        if (!silent) {
+          setLiveError(err instanceof Error ? err.message : 'Network error loading conversations.');
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [acknowledgeDelivered]
+  );
+
+  const loadConversationMessages = useCallback(
+    async (
+      conversationId: string,
+      opts?: { before?: string; after?: string; force?: boolean }
+    ) => {
+      if (!conversationId) return;
+      const existing = threadsRef.current.find((t) => t.id === conversationId);
+      if (!opts?.before && !opts?.after && !opts?.force && existing?.messagesLoaded) {
+        return;
+      }
+
+      if (!opts?.after) setMessagesLoadingId(conversationId);
+
+      try {
+        const params = new URLSearchParams({ limit: '50' });
+        if (opts?.before) params.set('before', opts.before);
+        if (opts?.after) params.set('after', opts.after);
+
+        const res = await fetch(
+          `/api/conversations/${conversationId}/messages?${params.toString()}`,
+          { cache: 'no-store' }
+        );
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          hasMore?: boolean;
+          oldestCursor?: string | null;
+          messages?: RawMessageRow[];
+        };
+        if (!res.ok || !payload.ok || !Array.isArray(payload.messages)) return;
+
+        const normalized = payload.messages.map((m) =>
+          normalizeChatMessage(m, liveUserId)
+        );
+
+        const undeliveredIds = normalized
+          .filter((m) => !m.isMine && !m.deliveredAt)
+          .map((m) => m.id);
+        if (undeliveredIds.length > 0) {
+          void acknowledgeDelivered(conversationId, undeliveredIds);
+        }
+
+        setThreads((prev) =>
+          prev.map((t) => {
+            if (t.id !== conversationId) return t;
+            const merged = mergeChatMessages(t.messages, normalized);
+            const lastMsg = merged[merged.length - 1];
+            return {
+              ...t,
+              messagesLoaded: true,
+              hasMore: opts?.after ? t.hasMore : Boolean(payload.hasMore),
+              oldestCursor: opts?.after
+                ? t.oldestCursor
+                : payload.oldestCursor ?? t.oldestCursor ?? null,
+              lastMessagePreview: lastMsg?.text ?? t.lastMessagePreview,
+              lastTimestamp: lastMsg?.createdAt ?? t.lastTimestamp,
+              messages: merged,
+            };
+          })
+        );
+      } finally {
+        setMessagesLoadingId((cur) => (cur === conversationId ? null : cur));
+      }
+    },
+    [liveUserId, acknowledgeDelivered]
+  );
+
+  const markConversationRead = useCallback(async (conversationId: string, messageIds?: string[]) => {
+    const nowIso = new Date().toISOString();
+    setThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== conversationId) return t;
+        const targetIds =
+          messageIds && messageIds.length > 0
+            ? messageIds
+            : t.messages.filter((m) => !m.isMine && !m.readAt).map((m) => m.id);
+        const updatedMessages =
+          targetIds.length > 0
+            ? applyReceiptPatch(t.messages, targetIds, {
+                readAt: nowIso,
+                deliveredAt: nowIso,
+              })
+            : t.messages;
+        const remainingUnread =
+          messageIds && messageIds.length > 0
+            ? Math.max(0, t.unreadCount - messageIds.length)
+            : 0;
+        return {
+          ...t,
+          unreadCount: remainingUnread,
+          messages: updatedMessages,
+        };
+      })
+    );
+
+    await fetch(`/api/conversations/${conversationId}/messages`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(
+        messageIds && messageIds.length > 0
+          ? { action: 'read', messageIds }
+          : { action: 'read' }
+      ),
+    }).catch(() => {});
   }, []);
 
   // Load authenticated user ID + real conversations
@@ -125,24 +348,20 @@ function ClientChatContent() {
       }
       if (active) await loadConversations(requestedConvId);
     }
-    init();
+    void init();
     return () => {
       active = false;
     };
   }, [requestedConvId, loadConversations]);
 
-  // Sync selection whenever URL ?conversationId= changes after load
+  // Sync selection when URL ?conversationId= changes after load
   useEffect(() => {
     if (requestedConvId && threads.some((t) => t.id === requestedConvId)) {
       setSelectedId(requestedConvId);
-      fetch(`/api/conversations/${requestedConvId}/messages`, { method: 'PATCH' }).catch(() => {});
-      setThreads((prev) =>
-        prev.map((t) => (t.id === requestedConvId ? { ...t, unreadCount: 0 } : t))
-      );
     }
-  }, [requestedConvId, threads.length]);
+  }, [requestedConvId, threads]);
 
-  // Supabase Realtime subscription for incoming messages across ALL caller threads
+  // Supabase Realtime subscription for messages (INSERT + UPDATE receipts) with reconnect sync
   useEffect(() => {
     if (!isSupabaseConfigured() || !liveUserId) return;
     const supabase = createSupabaseBrowserClient();
@@ -153,69 +372,115 @@ function ClientChatContent() {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages' },
         (payload) => {
-          const row = payload.new as {
-            id: string;
-            conversation_id: string;
-            sender_id: string | null;
-            body: string;
-            attachment_name?: string | null;
-            created_at: string;
-          };
+          const row = payload.new as RawMessageRow;
+          const convId = row.conversation_id;
+          if (!convId) return;
+
+          const normalized = normalizeChatMessage(row, liveUserId);
+          const known = threadsRef.current.some((t) => t.id === convId);
+
+          if (!known) {
+            void loadConversations(undefined, true);
+            if (!normalized.isMine) {
+              void acknowledgeDelivered(convId, [normalized.id]);
+            }
+            return;
+          }
+
+          // Acknowledge delivery immediately upon receiving message on client
+          if (!normalized.isMine) {
+            void acknowledgeDelivered(convId, [normalized.id]);
+          }
 
           setThreads((prev) => {
-            const exists = prev.some((t) => t.id === row.conversation_id);
-            if (!exists) {
-              // New conversation started externally — refresh list from server
-              loadConversations();
-              return prev;
-            }
-
-            const isActive = selectedIdRef.current === row.conversation_id;
-            const isMine = row.sender_id === liveUserId;
+            const isActiveAndVisible =
+              selectedIdRef.current === convId &&
+              typeof document !== 'undefined' &&
+              document.visibilityState === 'visible';
 
             const updated = prev.map((t) => {
-              if (t.id !== row.conversation_id) return t;
-              if (t.messages.some((m) => m.id === row.id)) return t;
+              if (t.id !== convId) return t;
+              const alreadyExists = t.messages.some(
+                (m) =>
+                  m.id === normalized.id ||
+                  (Boolean(normalized.clientMessageId) &&
+                    m.clientMessageId === normalized.clientMessageId)
+              );
+              const merged = mergeChatMessages(t.messages, [normalized]);
+              const lastMsg = merged[merged.length - 1];
 
               return {
                 ...t,
-                lastMessagePreview: row.body,
-                lastTimestamp: row.created_at,
-                unreadCount: isActive || isMine ? t.unreadCount : t.unreadCount + 1,
-                messages: [
-                  ...t.messages,
-                  {
-                    id: row.id,
-                    senderId: row.sender_id,
-                    isMine,
-                    text: row.body,
-                    createdAt: row.created_at,
-                    attachmentName: row.attachment_name ?? undefined,
-                  },
-                ],
+                lastMessagePreview: lastMsg?.text ?? normalized.text,
+                lastTimestamp: lastMsg?.createdAt ?? normalized.createdAt,
+                unreadCount:
+                  !normalized.isMine && !alreadyExists && !isActiveAndVisible
+                    ? t.unreadCount + 1
+                    : t.unreadCount,
+                messages: merged,
               };
             });
 
-            return [...updated].sort(
-              (a, b) =>
-                new Date(b.lastTimestamp).getTime() - new Date(a.lastTimestamp).getTime()
-            );
+            return sortThreads(updated);
           });
-
-          // Mark read immediately if incoming message belongs to the currently open thread
-          if (selectedIdRef.current === row.conversation_id && row.sender_id !== liveUserId) {
-            fetch(`/api/conversations/${row.conversation_id}/messages`, {
-              method: 'PATCH',
-            }).catch(() => {});
-          }
         }
       )
-      .subscribe();
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages' },
+        (payload) => {
+          const row = payload.new as RawMessageRow;
+          const convId = row.conversation_id;
+          if (!convId || !row.id) return;
+
+          setThreads((prev) =>
+            prev.map((t) => {
+              if (t.id !== convId) return t;
+              const updatedMessages = applyReceiptPatch(t.messages, [row.id], {
+                deliveredAt: row.delivered_at ?? null,
+                readAt: row.read_at ?? null,
+              });
+              if (updatedMessages === t.messages) return t;
+              return { ...t, messages: updatedMessages };
+            })
+          );
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('connected');
+          if (hadConnectedRef.current) {
+            void loadConversations(undefined, true);
+            if (selectedIdRef.current) {
+              void loadConversationMessages(selectedIdRef.current, { force: true });
+            }
+          }
+          hadConnectedRef.current = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setRealtimeStatus('reconnecting');
+        } else if (status === 'CLOSED') {
+          setRealtimeStatus('offline');
+        }
+      });
+
+    const handleOnline = () => {
+      setRealtimeStatus('reconnecting');
+      void loadConversations(undefined, true);
+      if (selectedIdRef.current) {
+        void loadConversationMessages(selectedIdRef.current, { force: true });
+      }
+    };
+    const handleOffline = () => setRealtimeStatus('offline');
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       supabase.removeChannel(channel);
     };
-  }, [liveUserId, loadConversations]);
+  }, [liveUserId, acknowledgeDelivered, loadConversations, loadConversationMessages]);
 
   const filteredThreads = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -234,87 +499,246 @@ function ClientChatContent() {
   const activeThread =
     threads.find((t) => t.id === selectedId) ?? filteredThreads[0] ?? null;
 
+  // Load recent page when switching conversation
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (!activeThread?.id) return;
+    void loadConversationMessages(activeThread.id);
+  }, [activeThread?.id, loadConversationMessages]);
+
+  // Mark incoming messages read ONLY when conversation is active AND tab is visible
+  const flushVisibleReadReceipts = useCallback(() => {
+    if (!activeThread) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      return;
+    }
+
+    const unreadIds = activeThread.messages
+      .filter((m) => !m.isMine && !m.readAt && !m.id.startsWith('tmp-'))
+      .map((m) => m.id);
+
+    if (unreadIds.length === 0) {
+      if (activeThread.unreadCount > 0 && activeThread.messagesLoaded) {
+        void markConversationRead(activeThread.id);
+      }
+      return;
+    }
+
+    const batchKey = `${activeThread.id}:${unreadIds.join(',')}`;
+    if (lastReadBatchRef.current === batchKey) return;
+    lastReadBatchRef.current = batchKey;
+
+    void markConversationRead(activeThread.id, unreadIds);
+  }, [activeThread, markConversationRead]);
+
+  useEffect(() => {
+    flushVisibleReadReceipts();
+    const handleVisibilityOrFocus = () => flushVisibleReadReceipts();
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [flushVisibleReadReceipts]);
+
+  // Scroll to bottom when switching threads or when a new message arrives near bottom
+  useEffect(() => {
+    if (!activeThread) return;
+    const isNewThread = prevThreadIdRef.current !== activeThread.id;
+    const msgCount = activeThread.messages.length;
+    const container = scrollContainerRef.current;
+    const nearBottom = container
+      ? container.scrollHeight - container.scrollTop - container.clientHeight < 180
+      : true;
+
+    if (isNewThread || (msgCount > prevMsgCountRef.current && nearBottom)) {
+      bottomRef.current?.scrollIntoView({
+        behavior: isNewThread ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    }
+
+    prevThreadIdRef.current = activeThread.id;
+    prevMsgCountRef.current = msgCount;
   }, [activeThread?.id, activeThread?.messages.length]);
 
   function handleSelect(id: string) {
+    lastReadBatchRef.current = '';
     setSelectedId(id);
-    setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unreadCount: 0 } : t)));
-    fetch(`/api/conversations/${id}/messages`, { method: 'PATCH' }).catch(() => {});
+    setLiveError(null);
   }
 
-  async function handleSend(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!activeThread || (!draft.trim() && !attachment) || sending) return;
+  async function handleLoadEarlier() {
+    if (!activeThread?.oldestCursor || messagesLoadingId === activeThread.id) return;
+    const container = scrollContainerRef.current;
+    const prevScrollHeight = container?.scrollHeight ?? 0;
 
-    const messageText = draft.trim() || `Shared file: ${attachment}`;
-    setSending(true);
-    setLiveError(null);
+    await loadConversationMessages(activeThread.id, { before: activeThread.oldestCursor });
 
-    try {
-      const res = await fetch(`/api/conversations/${activeThread.id}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: messageText,
-          attachmentName: attachment ?? null,
-        }),
-      });
+    requestAnimationFrame(() => {
+      if (container) {
+        container.scrollTop = container.scrollHeight - prevScrollHeight;
+      }
+    });
+  }
 
-      const payload = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        message?: {
-          id: string;
-          sender_id: string | null;
-          body: string;
-          attachment_name?: string | null;
-          created_at: string;
-        };
-        error?: string;
+  const persistMessage = useCallback(
+    async (
+      conversationId: string,
+      rawText: string,
+      attachmentName?: string,
+      existingClientMessageId?: string
+    ) => {
+      const trimmed = rawText.trim();
+      if (!trimmed && !attachmentName) return;
+
+      const bodyText = trimmed || `Shared file: ${attachmentName}`;
+      const clientMessageId = existingClientMessageId || createClientMessageId();
+      const tempId = `tmp-${clientMessageId}`;
+      const nowIso = new Date().toISOString();
+
+      const optimistic: ChatMessageRecord = {
+        id: tempId,
+        conversationId,
+        clientMessageId,
+        senderId: liveUserId,
+        isMine: true,
+        text: bodyText,
+        attachmentName,
+        sentAt: null,
+        deliveredAt: null,
+        readAt: null,
+        createdAt: nowIso,
+        localStatus: 'sending',
       };
 
-      if (!res.ok || !payload.ok || !payload.message) {
-        setLiveError(payload.error || 'Unable to send message.');
-        return;
-      }
-
-      const saved = payload.message;
+      // 1. Optimistic UI update immediately
       setThreads((prev) =>
-        [
-          ...prev.map((t) => {
-            if (t.id !== activeThread.id) return t;
-            if (t.messages.some((m) => m.id === saved.id)) return t;
+        sortThreads(
+          prev.map((t) => {
+            if (t.id !== conversationId) return t;
             return {
               ...t,
-              lastMessagePreview: saved.body,
-              lastTimestamp: saved.created_at,
-              messages: [
-                ...t.messages,
-                {
-                  id: saved.id,
-                  senderId: saved.sender_id,
-                  isMine: true,
-                  text: saved.body,
-                  createdAt: saved.created_at,
-                  attachmentName: saved.attachment_name ?? undefined,
-                },
-              ],
+              messagesLoaded: true,
+              lastMessagePreview: bodyText,
+              lastTimestamp: nowIso,
+              messages: mergeChatMessages(t.messages, [optimistic]),
             };
-          }),
-        ].sort(
-          (a, b) => new Date(b.lastTimestamp).getTime() - new Date(a.lastTimestamp).getTime()
+          })
         )
       );
 
-      setDraft('');
-      setAttachment(undefined);
-    } catch (err) {
-      setLiveError(err instanceof Error ? err.message : 'Unable to send message.');
-    } finally {
-      setSending(false);
-    }
+      requestAnimationFrame(() => {
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      });
+
+      // 2. Persist asynchronously without blocking composer
+      try {
+        const res = await fetch(`/api/conversations/${conversationId}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: trimmed,
+            clientMessageId,
+            attachmentName: attachmentName ?? null,
+          }),
+        });
+
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          message?: RawMessageRow;
+          error?: string;
+        };
+
+        if (!res.ok || !payload.ok || !payload.message) {
+          throw new Error(payload.error || 'Unable to send message.');
+        }
+
+        const persisted = normalizeChatMessage(payload.message, liveUserId);
+        if (!persisted.clientMessageId) {
+          persisted.clientMessageId = clientMessageId;
+        }
+
+        setThreads((prev) =>
+          sortThreads(
+            prev.map((t) => {
+              if (t.id !== conversationId) return t;
+              const merged = mergeChatMessages(t.messages, [persisted]);
+              const lastMsg = merged[merged.length - 1];
+              return {
+                ...t,
+                lastMessagePreview: lastMsg?.text ?? persisted.text,
+                lastTimestamp: lastMsg?.createdAt ?? persisted.createdAt,
+                messages: merged,
+              };
+            })
+          )
+        );
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'Failed to send';
+        setThreads((prev) =>
+          prev.map((t) => {
+            if (t.id !== conversationId) return t;
+            return {
+              ...t,
+              messages: t.messages.map((m) =>
+                m.clientMessageId === clientMessageId || m.id === tempId
+                  ? { ...m, localStatus: 'failed' as const, errorMessage: errMsg }
+                  : m
+              ),
+            };
+          })
+        );
+      }
+    },
+    [liveUserId]
+  );
+
+  function handleSend(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!activeThread || (!draft.trim() && !attachment)) return;
+
+    const textToSend = draft;
+    const attachmentToSend = attachment;
+
+    setDraft('');
+    setAttachment(undefined);
+    setLiveError(null);
+    if (fileRef.current) fileRef.current.value = '';
+
+    void persistMessage(activeThread.id, textToSend, attachmentToSend);
   }
+
+  function handleRetry(msg: ChatMessageRecord) {
+    if (!activeThread) return;
+    const textToSend =
+      msg.attachmentName && msg.text.startsWith('Shared file: ') ? '' : msg.text;
+    void persistMessage(
+      activeThread.id,
+      textToSend,
+      msg.attachmentName,
+      msg.clientMessageId ?? undefined
+    );
+  }
+
+  const statusMeta =
+    realtimeStatus === 'connected'
+      ? {
+          label: 'Supabase Realtime connected',
+          className: 'bg-[#e6f9ed] border-[#22C55E]/40 text-[#15803d]',
+          dot: 'bg-[#22C55E]',
+        }
+      : realtimeStatus === 'offline'
+      ? {
+          label: 'Offline — messages will retry',
+          className: 'bg-[#fdf0f2] border-[#f5c2c7] text-[#b42318]',
+          dot: 'bg-[#f04438]',
+        }
+      : {
+          label: realtimeStatus === 'reconnecting' ? 'Reconnecting...' : 'Connecting...',
+          className: 'bg-[#fef6e6] border-[#f7d794] text-[#b54708]',
+          dot: 'bg-[#f79009]',
+        };
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
@@ -329,9 +753,11 @@ function ClientChatContent() {
           </p>
         </div>
 
-        <span className="dev-ui-noselect inline-flex items-center gap-1.5 rounded-full bg-[#e6f9ed] border border-[#22C55E]/40 text-[#15803d] px-3 py-1 text-[11.5px] font-medium">
-          <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-          Supabase Realtime connected
+        <span
+          className={`dev-ui-noselect inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium ${statusMeta.className}`}
+        >
+          <span className={`w-2 h-2 rounded-full ${statusMeta.dot}`} />
+          {statusMeta.label}
         </span>
       </div>
 
@@ -386,7 +812,7 @@ function ClientChatContent() {
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto dev-scroll divide-y divide-[#dbe8f6]">
-            {loading ? (
+            {loading && threads.length === 0 ? (
               <div className="p-8 flex items-center justify-center gap-2 text-[13px] text-[#475467]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
                 Loading conversations...
@@ -437,7 +863,7 @@ function ClientChatContent() {
                           {conv.otherName}
                         </span>
                         <span className="text-[11px] text-[#667085] shrink-0">
-                          {formatTime(conv.lastTimestamp)}
+                          {formatChatTime(conv.lastTimestamp)}
                         </span>
                       </div>
 
@@ -480,7 +906,7 @@ function ClientChatContent() {
 
         {/* Right Conversation Panel */}
         <section className="lg:col-span-8 h-full min-h-0 flex flex-col overflow-hidden relative">
-          {loading && requestedConvId ? (
+          {loading && threads.length === 0 && requestedConvId ? (
             <div className="flex-1 grid place-items-center p-8 text-center">
               <div className="inline-flex items-center gap-2 text-[13.5px] text-[#475467]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
@@ -552,40 +978,91 @@ function ClientChatContent() {
 
               {/* Message History + optional Details Pane */}
               <div className="flex-1 min-h-0 flex overflow-hidden">
-                <div className="flex-1 min-h-0 overflow-y-auto dev-scroll p-4 sm:p-5 flex flex-col gap-3">
-                  {activeThread.messages.length === 0 ? (
+                <div
+                  ref={scrollContainerRef}
+                  className="flex-1 min-h-0 overflow-y-auto dev-scroll p-4 sm:p-5 flex flex-col gap-3"
+                >
+                  {activeThread.hasMore && (
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        onClick={handleLoadEarlier}
+                        disabled={messagesLoadingId === activeThread.id}
+                        className="h-7 px-3 rounded-full bg-[#e8f4fc] hover:bg-[#d6ecfa] border border-[#d3e2f3] text-[11.5px] font-medium text-[#1457e6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {messagesLoadingId === activeThread.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : null}
+                        Load earlier messages
+                      </button>
+                    </div>
+                  )}
+
+                  {!activeThread.messagesLoaded &&
+                  messagesLoadingId === activeThread.id &&
+                  activeThread.messages.length === 0 ? (
+                    <div className="my-auto flex items-center justify-center gap-2 text-[13px] text-[#475467]">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#2f6bff]" />
+                      Loading messages...
+                    </div>
+                  ) : activeThread.messages.length === 0 ? (
                     <p className="text-[13.5px] text-[#667085] text-center my-auto">
                       No messages yet. Say hello to start collaborating.
                     </p>
                   ) : (
-                    activeThread.messages.map((msg) => (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col max-w-[82%] ${
-                          msg.isMine ? 'self-end items-end' : 'self-start items-start'
-                        }`}
-                      >
+                    activeThread.messages.map((msg) => {
+                      const status = getMessageStatus(msg);
+                      return (
                         <div
-                          className={`rounded-[14px] px-4 py-2.5 text-[13.5px] leading-relaxed ${
-                            msg.isMine
-                              ? 'bg-[#2f6bff] text-white'
-                              : 'bg-[#e8f4fc] border border-[#d3e2f3] text-[#101828]'
+                          key={msg.clientMessageId || msg.id}
+                          className={`flex flex-col max-w-[82%] ${
+                            msg.isMine ? 'self-end items-end' : 'self-start items-start'
                           }`}
                         >
-                          <p>{msg.text}</p>
-                          {msg.attachmentName && (
-                            <p className="mt-1.5 text-[11.5px] opacity-90 inline-flex items-center gap-1">
-                              <Paperclip className="w-3 h-3" />
-                              {msg.attachmentName}
-                            </p>
-                          )}
+                          <div
+                            className={`rounded-[14px] px-4 py-2.5 text-[13.5px] leading-relaxed ${
+                              msg.isMine
+                                ? status === 'failed'
+                                  ? 'bg-[#b42318] text-white'
+                                  : status === 'sending'
+                                  ? 'bg-[#2f6bff]/85 text-white'
+                                  : 'bg-[#2f6bff] text-white'
+                                : 'bg-[#e8f4fc] border border-[#d3e2f3] text-[#101828]'
+                            }`}
+                          >
+                            <p>{msg.text}</p>
+                            {msg.attachmentName && (
+                              <p className="mt-1.5 text-[11.5px] opacity-90 inline-flex items-center gap-1">
+                                <Paperclip className="w-3 h-3" />
+                                {msg.attachmentName}
+                              </p>
+                            )}
+                          </div>
+                          <span className="mt-1 text-[11px] text-[#667085] inline-flex items-center gap-1">
+                            {status === 'failed' ? (
+                              <>
+                                <span className="text-[#b42318]">
+                                  {msg.errorMessage || 'Failed to send'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetry(msg)}
+                                  className="inline-flex items-center gap-0.5 text-[#2f6bff] font-medium hover:underline cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  Retry
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {formatChatTime(msg.createdAt)}
+                                {msg.isMine && <MessageStatusTicks status={status} />}
+                              </>
+                            )}
+                          </span>
                         </div>
-                        <span className="mt-1 text-[11px] text-[#667085] inline-flex items-center gap-1">
-                          {formatTime(msg.createdAt)}
-                          {msg.isMine && <CheckCheck className="w-3 h-3 text-[#14B8A6]" />}
-                        </span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                   <div ref={bottomRef} />
                 </div>
@@ -638,7 +1115,7 @@ function ClientChatContent() {
                         <span className="block text-[11px] text-[#667085] uppercase">
                           Messages
                         </span>
-                        <span>{activeThread.messages.length} total</span>
+                        <span>{activeThread.messages.length} loaded</span>
                       </div>
                     </div>
                   </aside>
@@ -680,14 +1157,9 @@ function ClientChatContent() {
                 />
                 <button
                   type="submit"
-                  disabled={sending}
-                  className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 disabled:opacity-60"
+                  className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0"
                 >
-                  {sending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
+                  <Send className="w-4 h-4" />
                   <span className="hidden sm:inline">Send</span>
                 </button>
               </form>

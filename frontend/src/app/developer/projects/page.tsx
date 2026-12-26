@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Calendar, ChevronRight, FolderKanban } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import type { DevProjectStatus } from '@/types/developer-workspace';
+import { CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
 const FILTERS: Array<'All Projects' | DevProjectStatus> = [
   'All Projects',
@@ -15,7 +16,7 @@ const FILTERS: Array<'All Projects' | DevProjectStatus> = [
 ];
 
 export default function DeveloperProjectsPage() {
-  const { projects, searchQuery } = useDeveloperWorkspace();
+  const { projects, loading, searchQuery } = useDeveloperWorkspace();
   const [statusFilter, setStatusFilter] = useState<'All Projects' | DevProjectStatus>(
     'All Projects'
   );
@@ -60,7 +61,12 @@ export default function DeveloperProjectsPage() {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden dev-scroll pr-0.5">
-        {filtered.length === 0 ? (
+        {loading && projects.length === 0 ? (
+          <CardGridSkeleton
+            count={6}
+            className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-3"
+          />
+        ) : filtered.length === 0 ? (
           <div className="dev-box p-12 text-center">
             <FolderKanban className="w-8 h-8 text-[#667085] mx-auto mb-2" />
             <p className="text-[15px] font-semibold text-[#101828]">No matching projects</p>

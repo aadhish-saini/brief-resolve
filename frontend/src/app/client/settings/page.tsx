@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { signOutUser } from '@/lib/supabase/auth-service';
+import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 
 export default function ClientSettingsPage() {
   const router = useRouter();
@@ -20,6 +21,8 @@ export default function ClientSettingsPage() {
 
   const [fullName, setFullName] = useState(user.fullName);
   const [bio, setBio] = useState(user.bio);
+  const [saving, setSaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [prefs, setPrefs] = useState({
@@ -43,15 +46,26 @@ export default function ClientSettingsPage() {
 
   function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
-    if (!fullName.trim()) return;
-    updateProfile({ fullName: fullName.trim(), bio: bio.trim() });
-    showSaved('Profile settings saved.');
+    if (!fullName.trim() || saving) return;
+    setSaving(true);
+    try {
+      updateProfile({ fullName: fullName.trim(), bio: bio.trim() });
+      showSaved('Profile settings saved.');
+    } finally {
+      window.setTimeout(() => setSaving(false), 180);
+    }
   }
 
   async function handleLogout() {
-    await signOutUser();
-    router.push('/');
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await signOutUser();
+      router.push('/');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const initials = (user.fullName || 'C')
@@ -181,9 +195,11 @@ export default function ClientSettingsPage() {
               <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 pt-1">
                 <button
                   type="submit"
-                  className="w-full sm:w-auto min-h-[40px] px-5 dev-btn dev-blue text-[13.5px] font-medium"
+                  disabled={saving}
+                  className="w-full sm:w-auto min-w-[132px] min-h-[40px] px-5 dev-btn dev-blue text-[13.5px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-70"
                 >
-                  Save Profile
+                  {saving && <ButtonSpinner className="w-4 h-4" />}
+                  <span>{saving ? 'Saving...' : 'Save Profile'}</span>
                 </button>
               </div>
             </form>
@@ -216,16 +232,21 @@ export default function ClientSettingsPage() {
                 </Link>
                 <button
                   type="button"
+                  disabled={loggingOut}
                   onClick={handleLogout}
-                  className="w-full sm:w-auto min-h-[40px] px-4 dev-btn text-[13px] font-medium inline-flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto min-h-[40px] px-4 dev-btn text-[13px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-70"
                   style={{
                     color: '#d92d20',
                     background: '#fdf0f2',
                     borderColor: '#f7caca',
                   }}
                 >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  <span>Logout of Session</span>
+                  {loggingOut ? (
+                    <ButtonSpinner className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <LogOut className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{loggingOut ? 'Signing out...' : 'Logout of Session'}</span>
                 </button>
               </div>
             </section>

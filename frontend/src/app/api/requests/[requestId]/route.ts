@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { createServerNotification, requireApiAuth } from '@/lib/supabase/api-auth';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
 /**
  * PATCH /api/requests/[requestId]
@@ -20,6 +21,9 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { requestId } = await context.params;
+  if (!uuidSchema.safeParse(requestId).success) {
+    return NextResponse.json({ ok: false, error: 'Invalid request ID.' }, { status: 400 });
+  }
   let body: { action?: unknown } = {};
   try {
     body = (await request.json()) as { action?: unknown };

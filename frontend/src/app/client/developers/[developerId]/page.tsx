@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
+  AlertCircle,
   ArrowLeft,
   Bookmark,
   Briefcase,
@@ -34,8 +35,15 @@ import {
 } from '@/data/developer-profiles';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 const SAVED_KEY = 'briefresolve_saved_developers_v1';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface RemoteProjectOption {
+  id: string;
+  name: string;
+}
 
 export default function DeveloperProfilePage() {
   const params = useParams<{ developerId: string }>();
@@ -51,10 +59,58 @@ export default function DeveloperProfilePage() {
 
   // Invite modal state (creates a pending invitation; never auto-assigns without acceptance)
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteProjectId, setInviteProjectId] = useState(projects[0]?.id ?? '');
+  const [remoteProjects, setRemoteProjects] = useState<RemoteProjectOption[]>([]);
+  const [remoteProjectsLoading, setRemoteProjectsLoading] = useState(false);
+  const [remoteProjectsLoaded, setRemoteProjectsLoaded] = useState(false);
+  const [inviteProjectId, setInviteProjectId] = useState('');
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviteSending, setInviteSending] = useState(false);
-  const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
+  const [inviteFeedback, setInviteFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
+  // Load real Supabase projects (with valid UUIDs) for live developer invitations
+  async function fetchRemoteProjects() {
+    if (!isSupabaseConfigured()) return [];
+    setRemoteProjectsLoading(true);
+    try {
+      const res = await fetch('/api/projects', { cache: 'no-store' });
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        projects?: Array<{ id?: string; name?: string }>;
+      };
+      if (!res.ok || !payload.ok || !Array.isArray(payload.projects)) {
+        return [];
+      }
+      const valid = payload.projects
+        .filter((p): p is { id: string; name: string } =>
+          Boolean(p.id && UUID_REGEX.test(p.id))
+        )
+        .map((p) => ({ id: p.id, name: p.name || 'Untitled Project' }));
+      setRemoteProjects(valid);
+      setRemoteProjectsLoaded(true);
+      return valid;
+    } catch {
+      return [];
+    } finally {
+      setRemoteProjectsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void fetchRemoteProjects();
+  }, []);
+
+  const isLiveMode = isSupabaseConfigured() && Boolean(profile) && !profile?.isPreviewData;
+  const localOnlyProjects = projects.filter((p) => !UUID_REGEX.test(p.id));
+  const localUuidProjects = projects
+    .filter((p) => UUID_REGEX.test(p.id))
+    .map((p) => ({ id: p.id, name: p.name }));
+  const selectableProjects = isLiveMode
+    ? remoteProjects.length > 0
+      ? remoteProjects
+      : localUuidProjects
+    : projects.map((p) => ({ id: p.id, name: p.name }));
 
   // Detailed Portfolio modal + screenshot gallery carousel
   const [activeProject, setActiveProject] = useState<PortfolioProjectItem | null>(null);
@@ -324,41 +380,68 @@ export default function DeveloperProfilePage() {
     setInviteFeedback(null);
 
     if (isSupabaseConfigured() && !profile.isPreviewData) {
+      if (!UUID_REGEX.test(inviteProjectId)) {
+        setInviteSending(false);
+        setInviteFeedback({
+          tone: 'err',
+          text: 'This project is stored locally only and does not have a valid Supabase UUID. Create a new project saved to Supabase before sending an invitation.',
+        });
+        return;
+      }
+
+      if (!UUID_REGEX.test(profile.id)) {
+        setInviteSending(false);
+        setInviteFeedback({
+          tone: 'err',
+          text: 'This developer account does not have a valid Supabase user ID.',
+        });
+        return;
+      }
+
       try {
-        const supabase = createSupabaseBrowserClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user) {
-          const { error } = await supabase.from('project_invitations').insert({
-            project_id: inviteProjectId,
-            client_id: user.id,
-            developer_id: profile.id,
+        const res = await fetch('/api/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: inviteProjectId,
+            developerId: profile.id,
             message: inviteMessage.trim(),
-            status: 'pending',
+          }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+        };
+
+        setInviteSending(false);
+        if (!res.ok || !payload.ok) {
+          setInviteFeedback({
+            tone: 'err',
+            text: `Could not send invitation: ${payload.error || 'Request failed.'}`,
           });
-          setInviteSending(false);
-          if (error) {
-            setInviteFeedback(`Could not send invitation: ${error.message}`);
-            return;
-          }
-          setInviteFeedback('Invitation sent (status: Pending developer acceptance).');
-          setInviteMessage('');
           return;
         }
+        setInviteFeedback({
+          tone: 'ok',
+          text: 'Invitation sent (status: Pending developer acceptance).',
+        });
+        setInviteMessage('');
+        return;
       } catch (err) {
         setInviteSending(false);
-        setInviteFeedback(
-          err instanceof Error ? err.message : 'Unable to send invitation right now.'
-        );
+        setInviteFeedback({
+          tone: 'err',
+          text: err instanceof Error ? err.message : 'Unable to send invitation right now.',
+        });
         return;
       }
     }
 
     setInviteSending(false);
-    setInviteFeedback(
-      'Preview invitation recorded locally (status: Pending). Run backend/supabase/schema.sql to persist invitations.'
-    );
+    setInviteFeedback({
+      tone: 'ok',
+      text: 'Preview invitation recorded locally (status: Pending). Run backend/supabase/schema.sql to persist invitations.',
+    });
     setInviteMessage('');
   }
 
@@ -405,10 +488,33 @@ export default function DeveloperProfilePage() {
 
   if (loading) {
     return (
-      <div className="h-full dev-box grid place-items-center p-10">
-        <div className="flex items-center gap-2 text-[14px] text-[#475467]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
-          Loading developer profile...
+      <div
+        role="status"
+        aria-label="Loading developer profile"
+        className="h-full min-h-0 overflow-hidden flex flex-col gap-4 max-w-[1220px] mx-auto w-full"
+      >
+        <SkeletonBlock className="h-4 w-36 bg-[#e8f1fb]" />
+        <div className="dev-box p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row items-start gap-4">
+            <SkeletonBlock className="w-20 h-20 sm:w-24 sm:h-24 rounded-full shrink-0" />
+            <div className="flex-1 space-y-2.5 w-full max-w-md pt-1">
+              <SkeletonBlock className="h-7 w-2/3" />
+              <SkeletonBlock className="h-4 w-1/2 bg-[#e8f1fb]" />
+              <SkeletonBlock className="h-3.5 w-3/4 bg-[#e8f1fb]" />
+            </div>
+          </div>
+          <div className="pt-4 border-t border-[#dbe8f6] space-y-2">
+            <SkeletonBlock className="h-3.5 w-full bg-[#e8f1fb]" />
+            <SkeletonBlock className="h-3.5 w-5/6 bg-[#e8f1fb]" />
+          </div>
+        </div>
+        <div className="dev-box p-6 space-y-3">
+          <SkeletonBlock className="h-5 w-48" />
+          <div className="flex flex-wrap gap-2">
+            <SkeletonBlock className="h-7 w-24 rounded-full bg-[#e1eefe]" />
+            <SkeletonBlock className="h-7 w-20 rounded-full bg-[#e1eefe]" />
+            <SkeletonBlock className="h-7 w-28 rounded-full bg-[#e1eefe]" />
+          </div>
         </div>
       </div>
     );
@@ -607,8 +713,22 @@ export default function DeveloperProfilePage() {
                 type="button"
                 onClick={() => {
                   setInviteFeedback(null);
-                  setInviteProjectId(projects[0]?.id ?? '');
                   setInviteOpen(true);
+                  const initialList = isLiveMode
+                    ? remoteProjects.length > 0
+                      ? remoteProjects
+                      : localUuidProjects
+                    : projects;
+                  setInviteProjectId(initialList[0]?.id ?? '');
+                  if (isLiveMode) {
+                    void fetchRemoteProjects().then((loaded) => {
+                      if (loaded.length > 0) {
+                        setInviteProjectId((cur) =>
+                          loaded.some((p) => p.id === cur) ? cur : loaded[0].id
+                        );
+                      }
+                    });
+                  }
                 }}
                 className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5"
               >
@@ -944,18 +1064,38 @@ export default function DeveloperProfilePage() {
                   value={inviteProjectId}
                   onChange={(e) => setInviteProjectId(e.target.value)}
                   className="w-full dev-select"
+                  disabled={remoteProjectsLoading && selectableProjects.length === 0}
                   required
                 >
-                  {projects.length === 0 ? (
-                    <option value="">No projects yet</option>
+                  {selectableProjects.length === 0 ? (
+                    <option value="">
+                      {remoteProjectsLoading
+                        ? 'Loading projects...'
+                        : 'No synced Supabase projects yet'}
+                    </option>
                   ) : (
-                    projects.map((p) => (
+                    selectableProjects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>
                     ))
                   )}
+                  {isLiveMode &&
+                    localOnlyProjects.map((p) => (
+                      <option key={p.id} value={p.id} disabled>
+                        {p.name} (local only — not synced)
+                      </option>
+                    ))}
                 </select>
+                {isLiveMode &&
+                  remoteProjectsLoaded &&
+                  selectableProjects.length === 0 &&
+                  localOnlyProjects.length > 0 && (
+                    <p className="mt-1.5 text-[12px] text-[#b54708]">
+                      Your existing project(s) were saved locally without a Supabase UUID. Create a
+                      project after applying the database schema to send live invitations.
+                    </p>
+                  )}
               </div>
 
               <div>
@@ -972,9 +1112,20 @@ export default function DeveloperProfilePage() {
               </div>
 
               {inviteFeedback && (
-                <p className="rounded-[10px] bg-[#e6f9ed] border border-[#22C55E]/40 px-3 py-2 text-[12.5px] text-[#15803d] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{inviteFeedback}</span>
+                <p
+                  role={inviteFeedback.tone === 'err' ? 'alert' : 'status'}
+                  className={`rounded-[10px] border px-3 py-2 text-[12.5px] flex items-center gap-2 ${
+                    inviteFeedback.tone === 'ok'
+                      ? 'bg-[#e6f9ed] border-[#22C55E]/40 text-[#15803d]'
+                      : 'bg-[#fdf0f2] border-[#f5c2c7] text-[#b42318]'
+                  }`}
+                >
+                  {inviteFeedback.tone === 'ok' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{inviteFeedback.text}</span>
                 </p>
               )}
 
@@ -988,7 +1139,11 @@ export default function DeveloperProfilePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={inviteSending || projects.length === 0}
+                  disabled={
+                    inviteSending ||
+                    selectableProjects.length === 0 ||
+                    !inviteProjectId
+                  }
                   className="dev-btn dev-blue h-9 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
                   {inviteSending ? (

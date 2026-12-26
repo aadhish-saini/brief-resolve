@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Instrument_Sans, Urbanist } from 'next/font/google';
 import './globals.css';
 import { ConnectionStatusBanner } from '@/components/ui/ConnectionStatusBanner';
+import { TopProgressBar } from '@/components/ui/TopProgressBar';
 
 const instrumentSans = Instrument_Sans({
   subsets: ['latin'],
@@ -36,6 +37,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${instrumentSans.variable} ${urbanist.variable}`}>
       <body className="font-sans antialiased bg-[#f3f5f8] text-[#172b4d] selection:bg-[#dbeafe] selection:text-[#1d4ed8]">
+        <TopProgressBar />
         {children}
         <ConnectionStatusBanner />
       </body>

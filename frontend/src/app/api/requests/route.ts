@@ -5,6 +5,7 @@ import {
   isSchemaMissingError,
   requireApiAuth,
 } from '@/lib/supabase/api-auth';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
 /**
  * GET /api/requests — Lists project requests for the authenticated user (client sent or developer received).
@@ -96,13 +97,31 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Invalid request body.' }, { status: 400 });
   }
 
-  const projectId = typeof body.projectId === 'string' ? body.projectId : '';
-  const developerId = typeof body.developerId === 'string' ? body.developerId : '';
+  const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
+  const developerId = typeof body.developerId === 'string' ? body.developerId.trim() : '';
   const message = typeof body.message === 'string' ? body.message.trim() : '';
 
   if (!projectId || !developerId) {
     return NextResponse.json(
       { ok: false, error: 'Project ID and Developer ID are required.' },
+      { status: 400 }
+    );
+  }
+
+  if (!uuidSchema.safeParse(projectId).success) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          'This project is stored locally only and does not have a Supabase project UUID yet. Please create a new project saved to Supabase before inviting a developer.',
+      },
+      { status: 400 }
+    );
+  }
+
+  if (!uuidSchema.safeParse(developerId).success) {
+    return NextResponse.json(
+      { ok: false, error: 'Selected developer does not have a valid account ID.' },
       { status: 400 }
     );
   }

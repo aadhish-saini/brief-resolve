@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import type { DevFileItem } from '@/types/developer-workspace';
+import { ListSkeleton } from '@/components/ui/LoadingPrimitives';
 
 const FILE_TYPES: Array<DevFileItem['type'] | 'ALL'> = [
   'ALL',
@@ -40,7 +41,7 @@ function FileTypeIcon({ type }: { type: DevFileItem['type'] }) {
 }
 
 export default function DeveloperFilesPage() {
-  const { files, projects, searchQuery, setSearchQuery, addDeveloperFile } =
+  const { files, projects, loading, searchQuery, setSearchQuery, addDeveloperFile } =
     useDeveloperWorkspace();
 
   const [originFilter, setOriginFilter] = useState<'all' | 'client' | 'developer'>('all');
@@ -216,7 +217,9 @@ export default function DeveloperFilesPage() {
       {/* Scrollable Table / List */}
       <div className="flex-1 min-h-0 dev-box overflow-hidden flex flex-col">
         <div className="flex-1 min-h-0 overflow-auto dev-scroll">
-          {filtered.length === 0 ? (
+          {loading && files.length === 0 ? (
+            <ListSkeleton rows={6} />
+          ) : filtered.length === 0 ? (
             <div className="p-10 text-center">
               <FileText className="w-8 h-8 text-[#667085] mx-auto mb-2" />
               <h2 className="text-[15px] font-semibold text-[#101828]">No files found</h2>

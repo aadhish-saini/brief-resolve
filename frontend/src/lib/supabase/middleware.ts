@@ -8,6 +8,14 @@ const DEVELOPER_PREFIXES = ['/developer'];
 const SHARED_PROTECTED = ['/dashboard', '/projects'];
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  // Conversation API routes authenticate directly via requireApiAuth();
+  // skipping middleware getUser() eliminates a duplicate Auth round-trip per message.
+  if (pathname.startsWith('/api/conversations')) {
+    return NextResponse.next({ request });
+  }
+
   const config = getSupabasePublicConfig();
 
   // Allow local UI preview only when public Supabase env vars are absent or placeholders
@@ -37,7 +45,6 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
   const isClientRoute = CLIENT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
