@@ -52,9 +52,14 @@ export interface DevPacketSummary {
 export interface DevProject {
   id: string;
   title: string;
+  clientId?: string | null;
   clientName: string;
   clientEmail: string;
   clientInitials: string;
+  clientAvatarUrl?: string | null;
+  category?: string;
+  conversationId?: string | null;
+  rawStatus?: string;
   description: string;
   status: DevProjectStatus;
   startDate: string;

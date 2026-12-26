@@ -1,47 +1,224 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Calendar,
   ChevronRight,
   FolderKanban,
   LayoutGrid,
   List,
+  MessageSquare,
   Plus,
   Search,
+  UserCheck,
 } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
+import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import type { ProjectStatus } from '@/types/workspace';
+import { CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
-const STATUS_TABS: Array<'All Projects' | ProjectStatus> = [
+interface DisplayProject {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  statusLabel: string;
+  progress: number;
+  targetDate: string | null;
+  lastUpdated: string;
+  assignedDeveloperId: string | null;
+  assignedDeveloperName: string | null;
+  developerAvatarUrl: string | null;
+  conversationId: string | null;
+}
+
+const STATUS_TABS = [
   'All Projects',
   'Draft',
   'In Clarification',
+  'Awaiting Response',
   'Ready for Development',
+  'Active',
   'In Progress',
   'Under Review',
   'Completed',
   'On Hold',
-];
+] as const;
+
+function mapDbStatus(status: string): string {
+  switch (status) {
+    case 'draft':
+      return 'Draft';
+    case 'in_clarification':
+      return 'In Clarification';
+    case 'pending_approval':
+      return 'Pending Approval';
+    case 'open_for_selection':
+      return 'Open for Selection';
+    case 'request_sent':
+      return 'Request Sent';
+    case 'awaiting_response':
+      return 'Awaiting Response';
+    case 'ready_for_development':
+      return 'Ready for Development';
+    case 'active':
+      return 'Active';
+    case 'in_progress':
+      return 'In Progress';
+    case 'under_review':
+      return 'Under Review';
+    case 'completed':
+      return 'Completed';
+    case 'on_hold':
+      return 'On Hold';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return status;
+  }
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  } catch {
+    return String(iso);
+  }
+}
+
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
 
 export default function ClientProjectsPage() {
-  const { projects, openCreateModal } = useClientWorkspace();
+  const { projects: localProjects, openCreateModal } = useClientWorkspace();
+  const [liveProjects, setLiveProjects] = useState<DisplayProject[] | null>(null);
+  const [loading, setLoading] = useState(isSupabaseConfigured());
+  const [userId, setUserId] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All Projects' | ProjectStatus>(
-    'All Projects'
-  );
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]>('All Projects');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [sortBy, setSortBy] = useState<'recent' | 'name'>('recent');
 
+  const fetchLiveProjects = useCallback(async (silent = false) => {
+    if (!isSupabaseConfigured()) {
+      setLoading(false);
+      return;
+    }
+    if (!silent) setLoading(true);
+    try {
+      const res = await fetch('/api/projects', { cache: 'no-store' });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        schemaReady?: boolean;
+        projects?: Array<Record<string, unknown>>;
+      };
+
+      if (!res.ok || !json.ok || json.schemaReady === false || !Array.isArray(json.projects)) {
+        setLiveProjects(null);
+        return;
+      }
+
+      setLiveProjects(
+        json.projects.map((p) => ({
+          id: String(p.id),
+          name: String(p.name ?? 'Untitled Project'),
+          description: String(p.description ?? ''),
+          category: String(p.category ?? 'Web Application'),
+          statusLabel: mapDbStatus(String(p.status ?? 'draft')),
+          progress: typeof p.progress === 'number' ? p.progress : 0,
+          targetDate: p.target_date ? formatDate(String(p.target_date)) : null,
+          lastUpdated: formatDate(String(p.updated_at ?? p.created_at ?? '')),
+          assignedDeveloperId: p.assigned_developer_id ? String(p.assigned_developer_id) : null,
+          assignedDeveloperName: p.developerName ? String(p.developerName) : null,
+          developerAvatarUrl: p.developerAvatarUrl ? String(p.developerAvatarUrl) : null,
+          conversationId: p.conversationId ? String(p.conversationId) : null,
+        }))
+      );
+    } catch {
+      // Preserve last fetched list on transient error
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    const supabase = createSupabaseBrowserClient();
+    supabase.auth.getUser().then(({ data }) => {
+      if (active && data.user) setUserId(data.user.id);
+    });
+    void fetchLiveProjects();
+    return () => {
+      active = false;
+    };
+  }, [fetchLiveProjects]);
+
+  // Live Supabase Realtime sync so developer acceptance & status changes reflect immediately
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !userId) return;
+    const supabase = createSupabaseBrowserClient();
+    const channel = supabase
+      .channel(`client-projects-live-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'projects', filter: `client_id=eq.${userId}` },
+        () => {
+          void fetchLiveProjects(true);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, fetchLiveProjects]);
+
+  const displayProjects: DisplayProject[] = useMemo(() => {
+    if (liveProjects !== null) return liveProjects;
+    // Fallback only when Supabase schema is not configured
+    return localProjects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      statusLabel: p.status,
+      progress: p.progress,
+      targetDate: p.targetDate ?? null,
+      lastUpdated: p.lastUpdated,
+      assignedDeveloperId: p.assignedDeveloperId,
+      assignedDeveloperName: p.assignedDeveloperName,
+      developerAvatarUrl: null,
+      conversationId: null,
+    }));
+  }, [liveProjects, localProjects]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = projects.filter((p) => {
-      const matchesStatus = statusFilter === 'All Projects' || p.status === statusFilter;
+    const list = displayProjects.filter((p) => {
+      const matchesStatus = statusFilter === 'All Projects' || p.statusLabel === statusFilter;
       const matchesQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.description.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
         (p.assignedDeveloperName?.toLowerCase().includes(q) ?? false);
       return matchesStatus && matchesQuery;
     });
@@ -50,7 +227,7 @@ export default function ClientProjectsPage() {
       return [...list].sort((a, b) => a.name.localeCompare(b.name));
     }
     return list;
-  }, [projects, search, statusFilter, sortBy]);
+  }, [displayProjects, search, statusFilter, sortBy]);
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-[16px] overflow-hidden">
@@ -62,7 +239,7 @@ export default function ClientProjectsPage() {
             My Projects
           </h1>
           <p className="mt-1 text-[14.5px] text-[#4b5a66]">
-            Manage and track all your projects and briefs in one place.
+            Manage and track all your projects and assigned developers in one place.
           </p>
         </div>
 
@@ -143,114 +320,191 @@ export default function ClientProjectsPage() {
         ))}
       </div>
 
-      {/* Project Display — scrolls internally only */}
+      {/* Project Display — Horizontal Glassmorphism Cards */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden br-dash-scroll pr-1">
-      {filtered.length === 0 ? (
-        <div className="br-dash-panel border border-dashed border-[#a9cbe0] p-12 text-center">
-          <FolderKanban className="w-8 h-8 text-[#7b8a96] mx-auto mb-2" />
-          <p className="text-[15px] font-semibold text-[#171d22]">No projects match your filters</p>
-          <p className="text-[13.5px] text-[#4b5a66] mt-1">
-            Try clearing your search or selecting &ldquo;All Projects&rdquo;.
-          </p>
-        </div>
-      ) : viewMode === 'cards' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-[20px]">
-          {filtered.map((project) => (
-            <article
-              key={project.id}
-              className="br-dash-card br-dash-card-hover p-5 flex flex-col justify-between gap-4"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-[16px] font-semibold text-[#171d22]">{project.name}</h2>
-                  <StatusBadge label={project.status} />
-                </div>
-                <p className="mt-2 text-[13.5px] leading-relaxed text-[#4b5a66] line-clamp-2">
-                  {project.description}
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-2 text-[12.5px] text-[#4b5a66]">
-                  <div>
-                    <span className="block text-[#7b8a96]">Developer</span>
-                    <span className="font-medium text-[#171d22]">
-                      {project.assignedDeveloperName ?? 'Unassigned'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[#7b8a96]">Packet</span>
-                    <span className="font-medium text-[#171d22]">
-                      {project.packet.packetCode} v{project.packet.version}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-[#c3dceb]">
-                <div className="flex items-center justify-between text-[12.5px] text-[#4b5a66] mb-1.5">
-                  <span>Progress</span>
-                  <span className="font-semibold text-[#171d22] tabular-nums">
-                    {project.progress}%
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-[#c3dceb] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#0a73ff] transition-all duration-300"
-                    style={{ width: `${project.progress}%` }}
-                  />
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="text-[12px] text-[#7b8a96]">Updated {project.lastUpdated}</span>
-                  <Link
-                    href={`/client/projects/${project.id}`}
-                    className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[#0a73ff] hover:underline"
-                  >
-                    Open Workspace <ChevronRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <div className="br-dash-panel overflow-x-auto br-dash-scroll p-5">
-          <table className="w-full min-w-[700px] text-left border-collapse">
-            <thead>
-              <tr className="border-b border-[#c3dceb] text-[14px] text-[#4b5a66]">
-                <th className="pb-3 pr-4 font-normal">Project</th>
-                <th className="pb-3 pr-4 font-normal">Developer</th>
-                <th className="pb-3 pr-4 font-normal">Status</th>
-                <th className="pb-3 pr-4 font-normal">Packet</th>
-                <th className="pb-3 pr-4 font-normal">Updated</th>
-                <th className="pb-3 text-right font-normal">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#c3dceb] text-[14px]">
-              {filtered.map((project) => (
-                <tr key={project.id} className="hover:bg-[#0a73ff]/5 transition-colors">
-                  <td className="py-3.5 pr-4 font-semibold text-[#171d22]">{project.name}</td>
-                  <td className="py-3.5 pr-4 text-[#4b5a66]">
-                    {project.assignedDeveloperName ?? 'Unassigned'}
-                  </td>
-                  <td className="py-3.5 pr-4">
-                    <StatusBadge label={project.status} />
-                  </td>
-                  <td className="py-3.5 pr-4 text-[#4b5a66]">
-                    {project.packet.packetCode} v{project.packet.version}
-                  </td>
-                  <td className="py-3.5 pr-4 text-[#4b5a66]">{project.lastUpdated}</td>
-                  <td className="py-3.5 text-right">
+        {loading && displayProjects.length === 0 ? (
+          <CardGridSkeleton
+            count={4}
+            className="flex flex-col gap-3.5 pb-3"
+          />
+        ) : filtered.length === 0 ? (
+          <div className="br-dash-panel border border-dashed border-[#a9cbe0] p-12 text-center">
+            <FolderKanban className="w-8 h-8 text-[#7b8a96] mx-auto mb-2" />
+            <p className="text-[15px] font-semibold text-[#171d22]">
+              No projects match your filters
+            </p>
+            <p className="text-[13.5px] text-[#4b5a66] mt-1">
+              Try clearing your search or selecting &ldquo;All Projects&rdquo;.
+            </p>
+          </div>
+        ) : viewMode === 'cards' ? (
+          <div className="flex flex-col gap-3 pb-3">
+            {filtered.map((project) => (
+              <article
+                key={project.id}
+                className="br-glass-project-card px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-5"
+              >
+                {/* Left: Title, Status, Category & Description */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/client/projects/${project.id}`}
-                      className="text-[13.5px] font-medium text-[#0a73ff] hover:underline"
+                      href={`/client/projects/${encodeURIComponent(project.id)}`}
+                      className="text-[16px] font-semibold br-glass-title hover:text-[#2563EB] transition-colors truncate"
+                    >
+                      {project.name}
+                    </Link>
+                    <StatusBadge label={project.statusLabel} />
+                    {project.category && (
+                      <span className="br-glass-chip rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap">
+                        {project.category}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[13px] leading-relaxed br-glass-muted line-clamp-2">
+                    {project.description || 'No project description provided yet.'}
+                  </p>
+                </div>
+
+                {/* Middle: Assigned Developer & Dates */}
+                <div className="flex flex-wrap lg:flex-nowrap items-center gap-4 lg:gap-6 lg:border-l br-glass-divider lg:pl-5 shrink-0 text-[12.5px]">
+                  <div className="min-w-[150px]">
+                    <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
+                      Developer
+                    </span>
+                    {project.assignedDeveloperId && project.assignedDeveloperName ? (
+                      <Link
+                        href={`/client/developers/${encodeURIComponent(project.assignedDeveloperId)}`}
+                        className="inline-flex items-center gap-2 font-semibold br-glass-title hover:text-[#2563EB] transition-colors"
+                      >
+                        {project.developerAvatarUrl ? (
+                          <img
+                            src={project.developerAvatarUrl}
+                            alt={project.assignedDeveloperName}
+                            className="w-6 h-6 rounded-full object-cover shrink-0"
+                          />
+                        ) : (
+                          <span className="w-6 h-6 rounded-full bg-[#2563EB]/15 text-[#2563EB] text-[10px] font-bold grid place-items-center shrink-0">
+                            {getInitials(project.assignedDeveloperName)}
+                          </span>
+                        )}
+                        <span className="truncate max-w-[130px]">
+                          {project.assignedDeveloperName}
+                        </span>
+                      </Link>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 br-glass-muted font-medium">
+                        <UserCheck className="w-3.5 h-3.5 opacity-70" />
+                        Unassigned
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="min-w-[110px]">
+                    <span className="block text-[11px] uppercase tracking-[0.03em] br-glass-muted mb-0.5">
+                      {project.targetDate ? 'Target Date' : 'Updated'}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium br-glass-title whitespace-nowrap">
+                      <Calendar className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                      {project.targetDate || project.lastUpdated}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right: Progress & Actions */}
+                <div className="flex items-center justify-between lg:justify-end gap-4 shrink-0 lg:border-l br-glass-divider lg:pl-5">
+                  <div className="w-[88px] shrink-0">
+                    <div className="flex items-center justify-between text-[11px] br-glass-muted mb-1">
+                      <span>Progress</span>
+                      <span className="font-semibold br-glass-title tabular-nums">
+                        {project.progress}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#2563EB]/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#2563EB] transition-all duration-300"
+                        style={{ width: `${project.progress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {project.conversationId && (
+                      <Link
+                        href={`/client/messages?conversationId=${encodeURIComponent(project.conversationId)}`}
+                        aria-label={`Open chat for ${project.name}`}
+                        title="Project Chat"
+                        className="dev-btn dev-soft h-9 w-9 grid place-items-center shrink-0"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                      </Link>
+                    )}
+                    <Link
+                      href={`/client/projects/${encodeURIComponent(project.id)}`}
+                      className="dev-btn dev-blue h-9 px-3.5 text-[12.5px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
                     >
                       Open
+                      <ChevronRight className="w-3.5 h-3.5" />
                     </Link>
-                  </td>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="br-dash-panel overflow-x-auto br-dash-scroll p-5">
+            <table className="w-full min-w-[640px] text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#c3dceb] text-[14px] text-[#4b5a66]">
+                  <th className="pb-3 pr-4 font-normal">Project</th>
+                  <th className="pb-3 pr-4 font-normal">Category</th>
+                  <th className="pb-3 pr-4 font-normal">Developer</th>
+                  <th className="pb-3 pr-4 font-normal">Status</th>
+                  <th className="pb-3 pr-4 font-normal">Updated</th>
+                  <th className="pb-3 text-right font-normal">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody className="divide-y divide-[#c3dceb] text-[14px]">
+                {filtered.map((project) => (
+                  <tr key={project.id} className="hover:bg-[#0a73ff]/5 transition-colors">
+                    <td className="py-3.5 pr-4 font-semibold text-[#171d22]">
+                      <Link
+                        href={`/client/projects/${encodeURIComponent(project.id)}`}
+                        className="hover:text-[#2563EB]"
+                      >
+                        {project.name}
+                      </Link>
+                    </td>
+                    <td className="py-3.5 pr-4 text-[#4b5a66]">{project.category}</td>
+                    <td className="py-3.5 pr-4 text-[#4b5a66]">
+                      {project.assignedDeveloperId && project.assignedDeveloperName ? (
+                        <Link
+                          href={`/client/developers/${encodeURIComponent(project.assignedDeveloperId)}`}
+                          className="font-medium text-[#172b4d] hover:text-[#2563EB] hover:underline"
+                        >
+                          {project.assignedDeveloperName}
+                        </Link>
+                      ) : (
+                        'Unassigned'
+                      )}
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <StatusBadge label={project.statusLabel} />
+                    </td>
+                    <td className="py-3.5 pr-4 text-[#4b5a66]">{project.lastUpdated}</td>
+                    <td className="py-3.5 text-right">
+                      <Link
+                        href={`/client/projects/${encodeURIComponent(project.id)}`}
+                        className="text-[13.5px] font-medium text-[#0a73ff] hover:underline"
+                      >
+                        Open
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

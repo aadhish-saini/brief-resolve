@@ -105,13 +105,13 @@ export function CreateProjectModal() {
       onClick={() => {
         if (!busy) closeCreateModal();
       }}
-      className="fixed inset-0 z-[900] flex items-center justify-center p-4 bg-[#0b2940]/35 backdrop-blur-[3px]"
+      className="fixed inset-0 z-[900] flex items-center justify-center p-3 sm:p-4 bg-[#0b2940]/35 backdrop-blur-[3px]"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="br-ai-flow w-full max-w-[680px] max-h-[calc(100svh-2rem)] overflow-y-auto br-dash-scroll"
+        className="br-ai-flow w-full max-w-[660px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto br-dash-scroll"
       >
-        <section className="panel" style={{ padding: '24px 26px', position: 'relative' }}>
+        <section className="panel" style={{ padding: '20px 24px', position: 'relative' }}>
           <button
             type="button"
             onClick={closeCreateModal}
@@ -119,10 +119,10 @@ export function CreateProjectModal() {
             aria-label="Close modal"
             style={{
               position: 'absolute',
-              top: 18,
-              right: 18,
-              width: 34,
-              height: 34,
+              top: 16,
+              right: 16,
+              width: 32,
+              height: 32,
               borderRadius: 10,
               display: 'grid',
               placeItems: 'center',
@@ -135,12 +135,27 @@ export function CreateProjectModal() {
             <X size={18} />
           </button>
 
-          <div className="section-heading">
+          <div
+            className="section-heading"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              marginBottom: 14,
+              paddingRight: 36,
+            }}
+          >
             <span className="feature-icon">
-              <Sparkles size={22} />
+              <Sparkles size={20} />
             </span>
-            <h2 id="create-project-title">Define your project</h2>
-            <p>Describe what you want built. We’ll turn the gaps into decisions you can answer.</p>
+            <div>
+              <h2 id="create-project-title" style={{ margin: 0, fontSize: 22, lineHeight: 1.2 }}>
+                Define your project
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: 13 }}>
+                Describe what you want built. We’ll turn the gaps into decisions you can answer.
+              </p>
+            </div>
           </div>
 
           <form className="intake-form" onSubmit={handleSubmit} aria-busy={busy}>
@@ -166,7 +181,7 @@ export function CreateProjectModal() {
                   setSource(e.target.value);
                   setError(null);
                 }}
-                rows={7}
+                rows={4}
                 placeholder="Start with a short project idea or paste a longer request."
                 disabled={busy}
               />

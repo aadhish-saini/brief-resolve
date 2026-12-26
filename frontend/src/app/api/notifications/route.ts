@@ -26,11 +26,23 @@ export async function GET() {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
   }
 
+  const rawRows = data ?? [];
+  // Strict role-based filtering: clients ONLY receive incoming message notifications.
+  const filtered =
+    auth.role === 'client'
+      ? rawRows.filter((n) => n.notification_type === 'new_message')
+      : rawRows.filter(
+          (n) =>
+            n.notification_type === 'new_message' ||
+            n.notification_type === 'project_request' ||
+            n.notification_type === 'general'
+        );
+
   return NextResponse.json(
     {
       ok: true,
       schemaReady: true,
-      notifications: (data ?? []).map((n) => ({
+      notifications: filtered.map((n) => ({
         id: n.id,
         type: n.notification_type,
         title: n.title,

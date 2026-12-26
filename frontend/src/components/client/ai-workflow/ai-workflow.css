@@ -54,12 +54,12 @@
 
 .br-ai-flow .intake-form {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   justify-items: start;
 }
 .br-ai-flow .field {
   display: grid;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   font-size: 13px;
   font-weight: 700;
@@ -70,20 +70,20 @@
 .br-ai-flow .field textarea {
   min-width: 0;
   width: 100%;
-  padding: 10px 12px;
-  min-height: 46px;
+  padding: 9px 12px;
+  min-height: 42px;
   color: var(--ink);
   background: #fff;
   border: 1px solid #cedbeb;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
-  line-height: 1.55;
+  line-height: 1.5;
   outline: none;
 }
 .br-ai-flow .field textarea {
   resize: vertical;
-  min-height: 132px;
+  min-height: 96px;
 }
 .br-ai-flow .field input::placeholder,
 .br-ai-flow .field textarea::placeholder {
@@ -120,20 +120,26 @@
   display: grid;
   gap: 8px;
 }
+@media (min-width: 580px) {
+  .br-ai-flow .method-box {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .br-ai-flow .method-box legend {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ink);
+  grid-column: 1 / -1;
 }
 .br-ai-flow .method-box label {
-  min-height: 54px;
+  min-height: 48px;
   display: flex;
-  gap: 10px;
+  gap: 9px;
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 9px 12px;
+  padding: 8px 11px;
   cursor: pointer;
   background: #fff;
 }

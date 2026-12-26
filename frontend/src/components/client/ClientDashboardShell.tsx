@@ -22,6 +22,8 @@ import {
   X,
 } from 'lucide-react';
 import { ClientWorkspaceProvider, useClientWorkspace } from '@/hooks/useClientWorkspace';
+import { useClientRealtimeAlerts } from '@/hooks/useRealtimeAlerts';
+import { NotificationToastStack } from '@/components/notifications/NotificationToastStack';
 import { DeleteAccountModal } from '@/components/auth/DeleteAccountModal';
 import { CreateProjectModal } from './CreateProjectModal';
 import { signOutUser } from '@/lib/supabase/auth-service';
@@ -33,7 +35,6 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
   const {
     user,
     conversations,
-    notifications,
     marketplaceQuery,
     setMarketplaceQuery,
     marketplaceFilters,
@@ -43,9 +44,16 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
     marketplaceSkills,
     marketplaceLocations,
     openCreateModal,
-    markAllNotificationsRead,
-    markNotificationRead,
   } = useClientWorkspace();
+  const {
+    notifications,
+    unreadNotifs,
+    unreadMessages,
+    toasts,
+    dismissToast,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useClientRealtimeAlerts();
 
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -57,8 +65,6 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
-  const unreadNotifs = notifications.filter((n) => n.unread).length;
-  const unreadMessages = conversations.reduce((sum, c) => sum + c.unreadCount, 0);
   const userInitial = (user.fullName.trim()[0] || 'C').toUpperCase();
 
   const isMarketplaceHome = pathname === '/client/dashboard';
@@ -367,7 +373,9 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                   >
                     <Bell className="w-[19px] h-[19px] text-[#152238]" strokeWidth={1.8} />
                     {unreadNotifs > 0 && (
-                      <span className="absolute right-[4px] top-[3px] w-[9px] h-[9px] rounded-full bg-[#f0282d]" />
+                      <span className="absolute right-[1px] top-[1px] min-w-[16px] h-[16px] px-1 rounded-full bg-[#f0282d] text-white text-[10px] font-semibold grid place-items-center leading-none">
+                        {unreadNotifs > 9 ? '9+' : unreadNotifs}
+                      </span>
                     )}
                   </button>
                   {notifOpen && (
@@ -387,25 +395,35 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                         )}
                       </div>
                       <div className="divide-y divide-[#dbe8f6] max-h-[280px] overflow-y-auto dev-scroll">
-                        {notifications.map((n) => (
-                          <Link
-                            key={n.id}
-                            href={n.href}
-                            onClick={() => {
-                              markNotificationRead(n.id);
-                              setNotifOpen(false);
-                            }}
-                            className="block px-4 py-2.5 hover:bg-[#e1eefe]/50"
-                          >
-                            <p className="text-[12.5px] font-semibold text-[#101828] flex items-center gap-1.5">
-                              {n.unread && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#f0282d]" />
-                              )}
-                              {n.title}
-                            </p>
-                            <p className="text-[12px] text-[#344054] mt-0.5">{n.description}</p>
-                          </Link>
-                        ))}
+                        {notifications.length === 0 ? (
+                          <p className="px-4 py-6 text-center text-[12.5px] text-[#667085]">
+                            No message notifications yet.
+                          </p>
+                        ) : (
+                          notifications.map((n) => (
+                            <Link
+                              key={n.id}
+                              href={n.href}
+                              onClick={() => {
+                                void markNotificationRead(n.id);
+                                setNotifOpen(false);
+                              }}
+                              className={`block px-4 py-2.5 hover:bg-[#e1eefe]/50 ${
+                                n.unread ? 'bg-[#eef6fe]/65' : ''
+                              }`}
+                            >
+                              <p className="text-[12.5px] font-semibold text-[#101828] flex items-center gap-1.5">
+                                {n.unread && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#f0282d] shrink-0" />
+                                )}
+                                <span className="truncate">{n.title}</span>
+                              </p>
+                              <p className="text-[12px] text-[#344054] mt-0.5 line-clamp-2">
+                                {n.description}
+                              </p>
+                            </Link>
+                          ))
+                        )}
                       </div>
                     </div>
                   )}
@@ -708,6 +726,11 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
       )}
 
       <CreateProjectModal />
+      <NotificationToastStack
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onRead={(id) => void markNotificationRead(id)}
+      />
     </div>
   );
 }

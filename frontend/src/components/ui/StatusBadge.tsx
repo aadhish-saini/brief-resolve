@@ -23,6 +23,7 @@ const DOT_MAP: Record<Tone, string> = {
 export function getStatusTone(status: string): Tone {
   switch (status) {
     case 'Completed':
+    case 'Active':
     case 'Verified':
     case 'Approved':
     case 'Answered':
@@ -33,16 +34,21 @@ export function getStatusTone(status: string): Tone {
     case 'Submitted':
       return 'teal';
     case 'In Progress':
+    case 'Open for Selection':
     case 'Pending Client Approval':
       return 'blue';
     case 'In Clarification':
     case 'Needs Clarification':
+    case 'Pending Approval':
+    case 'Request Sent':
+    case 'Awaiting Response':
     case 'Under Review':
     case 'Pending':
     case 'Limited':
     case 'Medium':
       return 'amber';
     case 'Rejected':
+    case 'Cancelled':
     case 'On Hold':
     case 'High':
       return 'red';

@@ -248,21 +248,32 @@ export async function POST(
 
     after(async () => {
       try {
-        const { data: conv } = await supabaseClient
-          .from('conversations')
-          .select('project_id, client_id, developer_id')
-          .eq('id', conversationId)
-          .maybeSingle();
+        const [{ data: conv }, { data: senderProf }] = await Promise.all([
+          supabaseClient
+            .from('conversations')
+            .select('project_id, client_id, developer_id')
+            .eq('id', conversationId)
+            .maybeSingle(),
+          supabaseClient
+            .from('profiles')
+            .select('full_name')
+            .eq('user_id', senderId)
+            .maybeSingle(),
+        ]);
 
         if (!conv) return;
         const recipientId = conv.client_id === senderId ? conv.developer_id : conv.client_id;
         if (!recipientId) return;
 
+        const senderName =
+          senderProf?.full_name?.trim() || (senderRole === 'client' ? 'Client' : 'Developer');
+        const preview = notifDesc.length > 72 ? `${notifDesc.slice(0, 72)}…` : notifDesc;
+
         await createServerNotification({
           userId: recipientId,
           type: 'new_message',
           title: 'New Message',
-          description: notifDesc,
+          description: `You have received a new message from ${senderName}: ${preview}`,
           href:
             senderRole === 'client'
               ? `/developer/messages?conversationId=${conversationId}`

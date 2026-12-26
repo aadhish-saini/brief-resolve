@@ -259,6 +259,10 @@ export async function requestPasswordReset(
   }
 }
 
+/**
+ * Updates the password during a verified Supabase password-recovery session
+ * (after the user clicks their email reset link). Never asks for current password.
+ */
 export async function updatePassword(newPassword: string): Promise<AuthActionResult> {
   if (!isSupabaseConfigured()) {
     return { ok: false, error: NOT_CONFIGURED_MESSAGE };
@@ -266,6 +270,18 @@ export async function updatePassword(newPassword: string): Promise<AuthActionRes
 
   try {
     const supabase = createSupabaseBrowserClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return {
+        ok: false,
+        error: 'Your password reset link is invalid or has expired. Please request a new reset link.',
+      };
+    }
+
     const { error } = await supabase.auth.updateUser({ password: newPassword });
 
     if (error) {
@@ -280,6 +296,75 @@ export async function updatePassword(newPassword: string): Promise<AuthActionRes
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Unable to update your password.',
+    };
+  }
+}
+
+/**
+ * Changes the password for an already logged-in user after securely verifying
+ * their current password via reauthentication (required by Supabase Secure Password Change).
+ */
+export async function changePasswordWithReauth(
+  currentPassword: string,
+  newPassword: string
+): Promise<AuthActionResult> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: NOT_CONFIGURED_MESSAGE };
+  }
+
+  if (!currentPassword) {
+    return { ok: false, error: 'Please enter your current password.' };
+  }
+
+  try {
+    const supabase = createSupabaseBrowserClient();
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+
+    if (userError || !user?.email) {
+      return {
+        ok: false,
+        error: 'Please sign in again before changing your password.',
+      };
+    }
+
+    // Reauthenticate with current password before calling updateUser
+    const { error: reauthError } = await supabase.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
+
+    if (reauthError) {
+      const msg = reauthError.message.toLowerCase();
+      if (msg.includes('invalid login') || msg.includes('invalid credentials')) {
+        const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
+        const hasEmailProvider = providers.includes('email') || user.app_metadata?.provider === 'email';
+        return {
+          ok: false,
+          error: hasEmailProvider
+            ? 'Current password is incorrect. Please check and try again.'
+            : 'If you signed up with Google, use "Forgot password" to set a password for email sign-in.',
+        };
+      }
+      return { ok: false, error: reauthError.message };
+    }
+
+    const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+
+    if (updateError) {
+      return { ok: false, error: updateError.message };
+    }
+
+    return {
+      ok: true,
+      message: 'Your password has been changed successfully.',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to change your password.',
     };
   }
 }

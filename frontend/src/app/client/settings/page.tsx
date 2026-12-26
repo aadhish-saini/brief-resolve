@@ -14,6 +14,7 @@ import {
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { signOutUser } from '@/lib/supabase/auth-service';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
+import { NotificationSoundToggle } from '@/components/notifications/NotificationSoundToggle';
 
 export default function ClientSettingsPage() {
   const router = useRouter();
@@ -224,11 +225,11 @@ export default function ClientSettingsPage() {
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <Link
-                  href="/reset-password"
+                  href="/reset-password?mode=change"
                   className="w-full sm:w-auto min-h-[40px] px-4 dev-btn dev-soft text-[13px] font-medium inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>Reset Password</span>
+                  <span>Change Password</span>
                 </Link>
                 <button
                   type="button"
@@ -260,6 +261,9 @@ export default function ClientSettingsPage() {
                 Notification Settings
               </h2>
               <div className="divide-y divide-[#dbe8f6]">
+                <NotificationSoundToggle
+                  onChange={() => showSaved('Notification sound preference updated.')}
+                />
                 {(
                   [
                     [

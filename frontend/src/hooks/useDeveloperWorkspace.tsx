@@ -11,6 +11,12 @@ import {
   type ChatMessageRecord,
   type RawMessageRow,
 } from '@/lib/chat/messages';
+import {
+  isNotificationAllowedForRole,
+  playNotificationSound,
+  registerNotificationAudioUnlock,
+} from '@/lib/notifications/sound';
+import type { NotificationToastItem } from '@/components/notifications/NotificationToastStack';
 import type {
   DevChangeRequest,
   DevChatMessage,
@@ -61,6 +67,8 @@ interface DeveloperWorkspaceContextValue {
   files: DevFileItem[];
   conversations: DevConversation[];
   notifications: DevNotification[];
+  toasts: NotificationToastItem[];
+  dismissToast: (id: string) => void;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   refreshWorkspace: () => Promise<void>;
@@ -156,6 +164,34 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [realtimeStatus, setRealtimeStatus] = useState<ChatRealtimeStatus>('connecting');
   const [messagesLoadingId, setMessagesLoadingId] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<NotificationToastItem[]>([]);
+
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const recentToastAtRef = useRef<Map<string, number>>(new Map());
+  const alertsInitializedRef = useRef(false);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback((item: NotificationToastItem) => {
+    setToasts((prev) => {
+      if (prev.some((t) => t.id === item.id)) return prev;
+      return [item, ...prev].slice(0, 4);
+    });
+  }, []);
+
+  const shouldSuppressDuplicateToast = useCallback((bucketKey: string): boolean => {
+    const now = Date.now();
+    const last = recentToastAtRef.current.get(bucketKey) ?? 0;
+    if (now - last < 3500) return true;
+    recentToastAtRef.current.set(bucketKey, now);
+    return false;
+  }, []);
+
+  useEffect(() => {
+    return registerNotificationAudioUnlock();
+  }, []);
 
   const conversationsRef = useRef<DevConversation[]>([]);
   const pendingDeliveredRef = useRef<Map<string, Set<string>>>(new Map());
@@ -390,6 +426,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
           projJson.projects.map((p: Record<string, unknown>) => ({
             id: String(p.id),
             title: String(p.name ?? 'Project'),
+            clientId: p.client_id ? String(p.client_id) : null,
             clientName: String(p.clientName ?? 'Client'),
             clientEmail: '',
             clientInitials: String(p.clientName ?? 'C')
@@ -398,13 +435,17 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
               .join('')
               .slice(0, 2)
               .toUpperCase(),
+            clientAvatarUrl: p.clientAvatarUrl ? String(p.clientAvatarUrl) : null,
+            category: p.category ? String(p.category) : 'Project',
+            conversationId: p.conversationId ? String(p.conversationId) : null,
+            rawStatus: p.status ? String(p.status) : 'active',
             description: String(p.description ?? ''),
             status:
               p.status === 'completed'
                 ? 'Completed'
                 : p.status === 'on_hold'
                 ? 'On Hold'
-                : p.status === 'draft' || p.status === 'pending_approval'
+                : p.status === 'draft' || p.status === 'pending_approval' || p.status === 'awaiting_response'
                 ? 'Pending'
                 : 'Active',
             startDate: formatShortTime(String(p.created_at ?? '')),
@@ -494,16 +535,24 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
       }
 
       if (Array.isArray(notifJson.notifications)) {
-        setNotifications(
-          notifJson.notifications.map((n: Record<string, unknown>) => ({
-            id: String(n.id),
-            title: String(n.title ?? ''),
-            description: String(n.description ?? ''),
-            timestamp: formatShortTime(String(n.createdAt ?? '')),
-            unread: Boolean(n.unread),
-            href: String(n.href ?? '/developer/dashboard'),
-          }))
-        );
+        const mappedNotifs = notifJson.notifications.map((n: Record<string, unknown>) => ({
+          id: String(n.id),
+          title: String(n.title ?? ''),
+          description: String(n.description ?? ''),
+          timestamp: formatShortTime(String(n.createdAt ?? '')),
+          unread: Boolean(n.unread),
+          href: String(n.href ?? '/developer/dashboard'),
+        }));
+        if (!alertsInitializedRef.current) {
+          for (const n of mappedNotifs) seenAlertIdsRef.current.add(n.id);
+          alertsInitializedRef.current = true;
+        }
+        setNotifications(mappedNotifs);
+      }
+      if (Array.isArray(reqJson.requests)) {
+        for (const r of reqJson.requests as Array<Record<string, unknown>>) {
+          if (r.id) seenAlertIdsRef.current.add(`req:${String(r.id)}`);
+        }
       }
     } catch {
       // Leave arrays empty rather than inventing fake records
@@ -691,10 +740,112 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
     }
   }, []);
 
-  // Real-time subscriptions for messages (INSERT + UPDATE receipts) & notifications
+  const refreshRequestsOnly = useCallback(async () => {
+    try {
+      const reqRes = await fetch('/api/requests', { cache: 'no-store' });
+      const reqJson = (await reqRes.json().catch(() => ({}))) as {
+        requests?: Array<Record<string, unknown>>;
+      };
+      if (Array.isArray(reqJson.requests)) {
+        setRequests(
+          reqJson.requests.map((r) => ({
+            id: String(r.id),
+            projectId: String(r.projectId),
+            clientName: String(r.clientName ?? 'Client'),
+            clientInitials: String(r.clientInitials ?? 'CL'),
+            projectTitle: String(r.projectTitle ?? 'Project'),
+            description: String(r.description ?? ''),
+            requiredSkills: [],
+            experienceLevel: 'Verified Brief',
+            budgetRange: r.budgetRange ? String(r.budgetRange) : undefined,
+            timeline: r.timeline ? String(r.timeline) : undefined,
+            dateReceived: formatShortTime(String(r.dateReceived ?? '')),
+            status:
+              r.status === 'accepted' || r.status === 'declined' ? r.status : 'pending',
+          }))
+        );
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  const refreshProjectsOnly = useCallback(async () => {
+    try {
+      const projRes = await fetch('/api/projects', { cache: 'no-store' });
+      const projJson = (await projRes.json().catch(() => ({}))) as {
+        projects?: Array<Record<string, unknown>>;
+      };
+      if (Array.isArray(projJson.projects)) {
+        setProjects(
+          projJson.projects.map((p) => ({
+            id: String(p.id),
+            title: String(p.name ?? 'Project'),
+            clientId: p.client_id ? String(p.client_id) : null,
+            clientName: String(p.clientName ?? 'Client'),
+            clientEmail: '',
+            clientInitials: String(p.clientName ?? 'C')
+              .split(/\s+/)
+              .map((s) => s[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase(),
+            clientAvatarUrl: p.clientAvatarUrl ? String(p.clientAvatarUrl) : null,
+            category: p.category ? String(p.category) : 'Project',
+            conversationId: p.conversationId ? String(p.conversationId) : null,
+            rawStatus: p.status ? String(p.status) : 'active',
+            description: String(p.description ?? ''),
+            status:
+              p.status === 'completed'
+                ? 'Completed'
+                : p.status === 'on_hold'
+                ? 'On Hold'
+                : p.status === 'draft' || p.status === 'pending_approval' || p.status === 'awaiting_response'
+                ? 'Pending'
+                : 'Active',
+            startDate: formatShortTime(String(p.created_at ?? '')),
+            deadline: p.target_date ? String(p.target_date) : 'TBD',
+            lastUpdated: formatShortTime(String(p.updated_at ?? '')),
+            progress: typeof p.progress === 'number' ? p.progress : 0,
+            budget: p.budget ? String(p.budget) : undefined,
+            brief: {
+              packetCode: `BR-${String(p.id).slice(0, 6).toUpperCase()}`,
+              version: 1,
+              status: 'Shared with Developer',
+              overview: String(p.description ?? ''),
+              objectives: [],
+              functionalRequirements: [],
+              nonFunctionalRequirements: [],
+              technicalRequirements: [],
+              scope: [],
+              deliverables: [],
+              constraints: [],
+              assumptions: [],
+              pendingDecisions: [],
+            },
+            deliverables: [],
+            changeRequests: [],
+          }))
+        );
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  // Real-time subscriptions: messages (INSERT + UPDATE), invitations, projects, & notifications
   useEffect(() => {
     if (!isSupabaseConfigured() || !authUserId || !schemaReady) return;
     const supabase = createSupabaseBrowserClient();
+
+    const isViewingConv = (convId: string | null) => {
+      if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+      if (document.visibilityState !== 'visible') return false;
+      if (!window.location.pathname.startsWith('/developer/messages')) return false;
+      if (!convId) return false;
+      const param = new URLSearchParams(window.location.search).get('conversationId');
+      return param === convId;
+    };
 
     const channel = supabase
       .channel(`dev-live-${authUserId}`)
@@ -714,39 +865,61 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
             if (!normalized.isMine) {
               void acknowledgeDelivered(convId, [normalized.id]);
             }
-            return;
-          }
+          } else {
+            if (!normalized.isMine) {
+              void acknowledgeDelivered(convId, [normalized.id]);
+            }
 
-          // Acknowledge delivery immediately upon receiving client's message
-          if (!normalized.isMine) {
-            void acknowledgeDelivered(convId, [normalized.id]);
-          }
+            setConversations((prev) => {
+              const updated = prev.map((c) => {
+                if (c.id !== convId) return c;
+                const currentRecords = c.messages.map((m) => toChatRecord(m, c.id));
+                const alreadyExists = currentRecords.some(
+                  (m) =>
+                    m.id === normalized.id ||
+                    (Boolean(normalized.clientMessageId) &&
+                      m.clientMessageId === normalized.clientMessageId)
+                );
+                const merged = mergeChatMessages(currentRecords, [normalized]).map(toDevChatMessage);
+                const lastMsg = merged[merged.length - 1];
 
-          setConversations((prev) => {
-            const updated = prev.map((c) => {
-              if (c.id !== convId) return c;
-              const currentRecords = c.messages.map((m) => toChatRecord(m, c.id));
-              const alreadyExists = currentRecords.some(
-                (m) =>
-                  m.id === normalized.id ||
-                  (Boolean(normalized.clientMessageId) &&
-                    m.clientMessageId === normalized.clientMessageId)
-              );
-              const merged = mergeChatMessages(currentRecords, [normalized]).map(toDevChatMessage);
-              const lastMsg = merged[merged.length - 1];
-
-              return {
-                ...c,
-                lastMessagePreview: lastMsg?.text ?? normalized.text,
-                lastTimestampIso: normalized.createdAt,
-                lastTimestamp: formatShortTime(normalized.createdAt),
-                unreadCount:
-                  !normalized.isMine && !alreadyExists ? c.unreadCount + 1 : c.unreadCount,
-                messages: merged,
-              };
+                return {
+                  ...c,
+                  lastMessagePreview: lastMsg?.text ?? normalized.text,
+                  lastTimestampIso: normalized.createdAt,
+                  lastTimestamp: formatShortTime(normalized.createdAt),
+                  unreadCount:
+                    !normalized.isMine && !alreadyExists ? c.unreadCount + 1 : c.unreadCount,
+                  messages: merged,
+                };
+              });
+              return sortConversations(updated);
             });
-            return sortConversations(updated);
-          });
+          }
+
+          // Instant toast + sound for incoming client message (never sender's own message, never duplicate)
+          if (!normalized.isMine && row.id) {
+            const dedupeKey = `msg:${row.id}`;
+            if (
+              !seenAlertIdsRef.current.has(dedupeKey) &&
+              !isViewingConv(convId) &&
+              !shouldSuppressDuplicateToast(`msg-conv:${convId}`)
+            ) {
+              seenAlertIdsRef.current.add(dedupeKey);
+              const conv = conversationsRef.current.find((c) => c.id === convId);
+              const senderName = conv?.clientName || 'Client';
+              const preview = normalized.text.slice(0, 72);
+              pushToast({
+                id: dedupeKey,
+                type: 'new_message',
+                title: 'New Message',
+                description: `You have received a new message from ${senderName}: ${preview}`,
+                href: `/developer/messages?conversationId=${encodeURIComponent(convId)}`,
+                createdAt: Date.now(),
+              });
+              playNotificationSound(dedupeKey);
+            }
+          }
         }
       )
       .on(
@@ -785,19 +958,112 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         {
           event: 'INSERT',
           schema: 'public',
+          table: 'project_invitations',
+          filter: `developer_id=eq.${authUserId}`,
+        },
+        (payload) => {
+          const row = payload.new as { id?: string; project_id?: string; status?: string };
+          void refreshRequestsOnly();
+          if (row.id && row.status === 'pending') {
+            const key = `req:${row.id}`;
+            if (
+              !seenAlertIdsRef.current.has(key) &&
+              !shouldSuppressDuplicateToast(`req-proj:${row.project_id ?? row.id}`)
+            ) {
+              seenAlertIdsRef.current.add(key);
+              pushToast({
+                id: key,
+                type: 'project_request',
+                title: 'New Project Request',
+                description: 'A client has sent you a project invitation.',
+                href: '/developer/requests',
+                createdAt: Date.now(),
+              });
+              playNotificationSound(key);
+            }
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'project_invitations',
+          filter: `developer_id=eq.${authUserId}`,
+        },
+        (payload) => {
+          const row = payload.new as { status?: string };
+          void refreshRequestsOnly();
+          if (row.status === 'accepted') {
+            void refreshProjectsOnly();
+            void refreshConversations();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'projects',
+          filter: `assigned_developer_id=eq.${authUserId}`,
+        },
+        () => {
+          void refreshProjectsOnly();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
           table: 'notifications',
           filter: `user_id=eq.${authUserId}`,
         },
-        () => {
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            notification_type?: string;
+            title?: string;
+            description?: string;
+            href?: string;
+            related_project_id?: string | null;
+            related_conversation_id?: string | null;
+            read_at?: string | null;
+            created_at?: string;
+          };
           void refreshNotificationsOnly();
+          if (!row.id || !isNotificationAllowedForRole('developer', row.notification_type)) return;
+          if (seenAlertIdsRef.current.has(row.id)) return;
+          seenAlertIdsRef.current.add(row.id);
+
+          const isMsg = row.notification_type === 'new_message';
+          const bucket = isMsg
+            ? `msg-conv:${row.related_conversation_id ?? row.id}`
+            : `req-proj:${row.related_project_id ?? row.id}`;
+
+          if (isMsg && isViewingConv(row.related_conversation_id ?? null)) return;
+          if (shouldSuppressDuplicateToast(bucket)) return;
+
+          pushToast({
+            id: row.id,
+            type: row.notification_type || 'general',
+            title: row.title || (isMsg ? 'New Message' : 'New Project Request'),
+            description: row.description || '',
+            href: row.href || (isMsg ? '/developer/messages' : '/developer/requests'),
+            createdAt: Date.now(),
+          });
+          playNotificationSound(`notif:${row.id}`);
         }
       )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setRealtimeStatus('connected');
           if (hadConnectedRef.current) {
-            // Reconnect catch-up: sync summaries + reload any currently loaded conversations
             void refreshConversations();
+            void refreshRequestsOnly();
+            void refreshProjectsOnly();
             for (const c of conversationsRef.current) {
               if (c.messagesLoaded) {
                 void loadConversationMessages(c.id, { force: true });
@@ -815,6 +1081,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
     const handleOnline = () => {
       setRealtimeStatus('reconnecting');
       void refreshConversations();
+      void refreshRequestsOnly();
+      void refreshProjectsOnly();
       for (const c of conversationsRef.current) {
         if (c.messagesLoaded) {
           void loadConversationMessages(c.id, { force: true });
@@ -836,8 +1104,12 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
     schemaReady,
     acknowledgeDelivered,
     loadConversationMessages,
+    pushToast,
     refreshConversations,
     refreshNotificationsOnly,
+    refreshProjectsOnly,
+    refreshRequestsOnly,
+    shouldSuppressDuplicateToast,
   ]);
 
   const updateProfile = useCallback(
@@ -1322,6 +1594,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         files,
         conversations,
         notifications,
+        toasts,
+        dismissToast,
         searchQuery,
         setSearchQuery,
         refreshWorkspace,

@@ -622,6 +622,40 @@ create index if not exists idx_change_req_project on public.change_requests (pro
 -- ============================================================================
 -- 15. Authorization Helper Functions
 -- ============================================================================
+create or replace function public.is_authenticated_client()
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.user_id = auth.uid()
+      and p.role = 'client'
+  );
+$$;
+
+create or replace function public.is_project_collaborator(p_project_id uuid)
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.developer_assignments da
+    where da.project_id = p_project_id
+      and da.developer_id = auth.uid()
+      and da.status = 'active'
+  )
+  or exists (
+    select 1
+    from public.project_invitations pi
+    where pi.project_id = p_project_id
+      and pi.developer_id = auth.uid()
+      and pi.status in ('pending', 'accepted')
+  );
+$$;
+
 create or replace function public.can_access_project(p_project_id uuid)
 returns boolean
 language sql
@@ -783,22 +817,30 @@ create policy "profiles_update_self" on public.profiles
 
 drop policy if exists "projects_select_authorized" on public.projects;
 create policy "projects_select_authorized" on public.projects
-  for select using (public.can_access_project(id));
+  for select to authenticated
+  using (
+    client_id = auth.uid()
+    or assigned_developer_id = auth.uid()
+    or public.is_project_collaborator(id)
+  );
 
 drop policy if exists "projects_insert_client" on public.projects;
 create policy "projects_insert_client" on public.projects
-  for insert with check (
+  for insert to authenticated
+  with check (
     client_id = auth.uid()
-    and exists (select 1 from public.profiles where user_id = auth.uid() and role = 'client')
+    and public.is_authenticated_client()
   );
 
 drop policy if exists "projects_update_client_owner" on public.projects;
 create policy "projects_update_client_owner" on public.projects
-  for update using (client_id = auth.uid()) with check (client_id = auth.uid());
+  for update to authenticated
+  using (client_id = auth.uid()) with check (client_id = auth.uid());
 
 drop policy if exists "projects_delete_client_owner" on public.projects;
 create policy "projects_delete_client_owner" on public.projects
-  for delete using (client_id = auth.uid());
+  for delete to authenticated
+  using (client_id = auth.uid());
 
 drop policy if exists "project_inputs_access" on public.project_inputs;
 create policy "project_inputs_access" on public.project_inputs
@@ -984,6 +1026,9 @@ create policy "project_invitations_update_parties" on public.project_invitations
 -- 17. Enable Supabase Realtime for Messages & Notifications
 -- ============================================================================
 alter table public.messages replica identity full;
+alter table public.project_invitations replica identity full;
+alter table public.projects replica identity full;
+alter table public.notifications replica identity full;
 
 do $$ begin
   alter publication supabase_realtime add table public.messages;
@@ -991,6 +1036,14 @@ exception when duplicate_object then null; when undefined_object then null; end 
 
 do $$ begin
   alter publication supabase_realtime add table public.conversations;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.project_invitations;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.projects;
 exception when duplicate_object then null; when undefined_object then null; end $$;
 
 do $$ begin

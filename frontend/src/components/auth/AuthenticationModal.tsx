@@ -335,27 +335,29 @@ export function AuthenticationModal({
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
       }}
-      className="br-modal-overlay no-scrollbar fixed inset-0 z-[999] flex items-center justify-center p-4 sm:p-6 bg-[#0F1B33]/55 overflow-y-auto"
+      className="br-modal-overlay no-scrollbar fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-4 bg-[#0F1B33]/55 overflow-y-auto"
     >
-      {/* Modal Shell (keeps X button pinned and content cleanly scrollable with hidden scrollbar) */}
+      {/* Modal Shell (fits cleanly in 1280x720+ without scroll; naturally scrolls on tiny screens) */}
       <div
         onClick={(event) => event.stopPropagation()}
-        className="br-modal-card relative w-full max-w-[540px] max-h-[calc(100svh-2rem)] sm:max-h-[calc(100svh-3rem)] flex flex-col rounded-[24px] bg-white border border-[#E5EAF1] shadow-[0_32px_90px_rgba(15,27,51,0.28)] overflow-hidden my-auto"
+        className={`br-modal-card relative w-full ${
+          mode === 'signup' ? 'max-w-[560px]' : 'max-w-[500px]'
+        } max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col rounded-[22px] bg-white border border-[#E5EAF1] shadow-[0_32px_90px_rgba(15,27,51,0.28)] overflow-hidden my-auto`}
       >
         {/* Accessible Close Button */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Close authentication modal"
-          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full inline-flex items-center justify-center bg-white/90 text-[#64748B] hover:text-[#172B4D] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] transition-colors cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full inline-flex items-center justify-center bg-white/90 text-[#64748B] hover:text-[#172B4D] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] transition-colors cursor-pointer"
         >
           <X className="w-[18px] h-[18px]" strokeWidth={2} />
         </button>
 
-        {/* Scrollable Inner Area with Cross-Browser Hidden Scrollbar */}
+        {/* Scrollable Inner Area (only scrolls on very short/mobile viewports) */}
         <div
           className={`no-scrollbar overflow-y-auto overflow-x-hidden ${
-            mode === 'signup' ? 'px-6 py-6 sm:px-9 sm:py-7' : 'px-6 py-7 sm:px-10 sm:py-9'
+            mode === 'signup' ? 'px-5 py-4 sm:px-8 sm:py-5' : 'px-5 py-5 sm:px-8 sm:py-6'
           }`}
         >
           <div key={mode} className="br-modal-view">
@@ -365,7 +367,7 @@ export function AuthenticationModal({
                 src="/icons/brief_resolve_logo.png"
                 alt="BriefResolve logo"
                 className={`${
-                  mode === 'signup' ? 'w-[58px] h-[58px]' : 'w-[70px] h-[70px]'
+                  mode === 'signup' ? 'w-11 h-11' : 'w-[52px] h-[52px]'
                 } object-contain select-none`}
               />
 
@@ -373,11 +375,11 @@ export function AuthenticationModal({
                 <>
                   <h2
                     id="auth-modal-heading"
-                    className="mt-3.5 text-[26px] leading-[1.2] tracking-[-0.03em] font-semibold text-[#172B4D]"
+                    className="mt-2.5 text-[23px] leading-[1.18] tracking-[-0.03em] font-semibold text-[#172B4D]"
                   >
                     Welcome back
                   </h2>
-                  <p className="mt-1 text-[14px] leading-[1.5] text-[#64748B]">
+                  <p className="mt-0.5 text-[13.5px] leading-[1.4] text-[#64748B]">
                     Please enter your details to sign in.
                   </p>
                 </>
@@ -387,11 +389,11 @@ export function AuthenticationModal({
                 <>
                   <h2
                     id="auth-modal-heading"
-                    className="mt-2.5 text-[24px] leading-[1.2] tracking-[-0.03em] font-semibold text-[#172B4D]"
+                    className="mt-2 text-[22px] leading-[1.18] tracking-[-0.03em] font-semibold text-[#172B4D]"
                   >
                     Create your account
                   </h2>
-                  <p className="mt-1 text-[13.5px] leading-[1.45] text-[#64748B]">
+                  <p className="mt-0.5 text-[13px] leading-[1.4] text-[#64748B]">
                     Start turning messy messages into clear project briefs.
                   </p>
                 </>
@@ -401,11 +403,11 @@ export function AuthenticationModal({
                 <>
                   <h2
                     id="auth-modal-heading"
-                    className="mt-3.5 text-[26px] leading-[1.2] tracking-[-0.03em] font-semibold text-[#172B4D]"
+                    className="mt-2.5 text-[23px] leading-[1.18] tracking-[-0.03em] font-semibold text-[#172B4D]"
                   >
                     Forgot Password?
                   </h2>
-                  <p className="mt-1.5 text-[14px] leading-[1.5] text-[#64748B] max-w-[360px]">
+                  <p className="mt-1 text-[13.5px] leading-[1.45] text-[#64748B] max-w-[360px]">
                     Enter your email address to receive a password reset link.
                   </p>
                 </>
@@ -414,8 +416,8 @@ export function AuthenticationModal({
 
             {/* ================= LOGIN VIEW ================= */}
             {mode === 'login' && (
-              <div className="mt-5">
-                <div className="mb-4">
+              <div className="mt-3.5">
+                <div className="mb-3">
                   <RoleSelector
                     value={selectedRole}
                     onChange={(nextRole) => {
@@ -428,19 +430,19 @@ export function AuthenticationModal({
                 </div>
                 <SocialAuthButtons onSelectProvider={handleOAuth} disabled={isBusy} />
 
-                <div className="my-4 flex items-center" role="separator" aria-label="OR">
+                <div className="my-3 flex items-center" role="separator" aria-label="OR">
                   <span className="flex-1 border-t border-[#E2E8F0]" />
-                  <span className="px-3.5 text-[11.5px] font-semibold tracking-[0.08em] text-[#94A3B8]">
+                  <span className="px-3 text-[11px] font-semibold tracking-[0.08em] text-[#94A3B8]">
                     OR
                   </span>
                   <span className="flex-1 border-t border-[#E2E8F0]" />
                 </div>
 
-                <form onSubmit={handleLoginSubmit} noValidate className="flex flex-col gap-3.5">
+                <form onSubmit={handleLoginSubmit} noValidate className="flex flex-col gap-2.5">
                   <div>
                     <label
                       htmlFor="modal-login-email"
-                      className="block text-[13px] font-medium text-[#172B4D] mb-1.5"
+                      className="block text-[12.5px] font-medium text-[#172B4D] mb-1"
                     >
                       E-Mail Address
                     </label>
@@ -466,7 +468,7 @@ export function AuthenticationModal({
                           }));
                         }
                       }}
-                      className={inputBaseClass(Boolean(loginErrors.email))}
+                      className={inputBaseClass(Boolean(loginErrors.email), true)}
                     />
                     {loginErrors.email && (
                       <p role="alert" className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-[#DC2626]">
@@ -479,7 +481,7 @@ export function AuthenticationModal({
                   <div>
                     <label
                       htmlFor="modal-login-password"
-                      className="block text-[13px] font-medium text-[#172B4D] mb-1.5"
+                      className="block text-[12.5px] font-medium text-[#172B4D] mb-1"
                     >
                       Password
                     </label>
@@ -506,7 +508,7 @@ export function AuthenticationModal({
                             }));
                           }
                         }}
-                        className={`${inputBaseClass(Boolean(loginErrors.password))} pr-11`}
+                        className={`${inputBaseClass(Boolean(loginErrors.password), true)} pr-11`}
                       />
                       <button
                         type="button"
@@ -571,7 +573,7 @@ export function AuthenticationModal({
                   <button
                     type="submit"
                     disabled={isBusy || (captchaRequired && !captchaToken)}
-                    className="mt-1 w-full h-11 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
+                    className="mt-0.5 w-full h-[42px] rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
                   >
                     {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{oauthLoading ? `Redirecting to ${oauthLoading}…` : 'Sign In'}</span>
@@ -580,7 +582,7 @@ export function AuthenticationModal({
                   {feedback && (
                     <div
                       role={feedback.tone === 'error' ? 'alert' : 'status'}
-                      className={`rounded-[12px] border px-3.5 py-2.5 flex items-start gap-2 text-[12.5px] leading-[18px] ${
+                      className={`rounded-[12px] border px-3.5 py-2 flex items-start gap-2 text-[12.5px] leading-[17px] ${
                         feedback.tone === 'error'
                           ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
                           : 'border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]'
@@ -596,7 +598,7 @@ export function AuthenticationModal({
                   )}
                 </form>
 
-                <p className="mt-5 text-center text-[13.5px] text-[#64748B]">
+                <p className="mt-3.5 text-center text-[13px] text-[#64748B]">
                   Don&apos;t have an account?{' '}
                   <button
                     type="button"
@@ -611,8 +613,8 @@ export function AuthenticationModal({
 
             {/* ================= SIGNUP VIEW ================= */}
             {mode === 'signup' && (
-              <div className="mt-3.5">
-                <div className="mb-3.5">
+              <div className="mt-2.5">
+                <div className="mb-2.5">
                   <RoleSelector
                     value={selectedRole}
                     onChange={(nextRole) => {
@@ -625,15 +627,15 @@ export function AuthenticationModal({
                 </div>
                 <SocialAuthButtons onSelectProvider={handleOAuth} disabled={isBusy} />
 
-                <div className="my-3.5 flex items-center" role="separator" aria-label="OR">
+                <div className="my-2.5 flex items-center" role="separator" aria-label="OR">
                   <span className="flex-1 border-t border-[#E2E8F0]" />
-                  <span className="px-3.5 text-[11px] font-semibold tracking-[0.08em] text-[#94A3B8]">
+                  <span className="px-3 text-[11px] font-semibold tracking-[0.08em] text-[#94A3B8]">
                     OR
                   </span>
                   <span className="flex-1 border-t border-[#E2E8F0]" />
                 </div>
 
-                <form onSubmit={handleSignupSubmit} noValidate className="flex flex-col gap-3">
+                <form onSubmit={handleSignupSubmit} noValidate className="flex flex-col gap-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label
@@ -882,7 +884,7 @@ export function AuthenticationModal({
                   <button
                     type="submit"
                     disabled={isBusy || (captchaRequired && !captchaToken)}
-                    className="mt-0.5 w-full h-11 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
+                    className="mt-0.5 w-full h-[42px] rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
                   >
                     {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{oauthLoading ? `Redirecting to ${oauthLoading}…` : 'Create Account'}</span>
@@ -891,7 +893,7 @@ export function AuthenticationModal({
                   {feedback && (
                     <div
                       role={feedback.tone === 'error' ? 'alert' : 'status'}
-                      className={`rounded-[12px] border px-3.5 py-2.5 flex items-start gap-2 text-[12px] leading-[17px] ${
+                      className={`rounded-[12px] border px-3.5 py-2 flex items-start gap-2 text-[12px] leading-[17px] ${
                         feedback.tone === 'error'
                           ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
                           : 'border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]'
@@ -907,7 +909,7 @@ export function AuthenticationModal({
                   )}
                 </form>
 
-                <p className="mt-4 text-center text-[13px] text-[#64748B]">
+                <p className="mt-3 text-center text-[13px] text-[#64748B]">
                   Already have an account?{' '}
                   <button
                     type="button"

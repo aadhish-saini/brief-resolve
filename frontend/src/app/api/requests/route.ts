@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { after, NextResponse, type NextRequest } from 'next/server';
 import {
   createServerNotification,
   getInitials,
@@ -127,13 +127,39 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // 1. Verify caller owns the project
-    const { data: project } = await auth.supabase
-      .from('projects')
-      .select('id, name, client_id, status')
-      .eq('id', projectId)
-      .eq('client_id', auth.user.id)
-      .maybeSingle();
+    // Run ownership verification, developer lookup, sender name lookup, and duplicate check in parallel (1 round-trip)
+    const [
+      { data: project },
+      { data: dev },
+      { data: existing },
+      { data: senderProfile },
+    ] = await Promise.all([
+      auth.supabase
+        .from('projects')
+        .select('id, name, client_id, status')
+        .eq('id', projectId)
+        .eq('client_id', auth.user.id)
+        .maybeSingle(),
+      auth.supabase
+        .from('profiles')
+        .select('user_id, full_name, role, account_status')
+        .eq('user_id', developerId)
+        .eq('role', 'developer')
+        .eq('account_status', 'active')
+        .maybeSingle(),
+      auth.supabase
+        .from('project_invitations')
+        .select('id, status')
+        .eq('project_id', projectId)
+        .eq('developer_id', developerId)
+        .eq('status', 'pending')
+        .maybeSingle(),
+      auth.supabase
+        .from('profiles')
+        .select('full_name')
+        .eq('user_id', auth.user.id)
+        .maybeSingle(),
+    ]);
 
     if (!project) {
       return NextResponse.json(
@@ -142,30 +168,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Verify target is a REAL active developer account
-    const { data: dev } = await auth.supabase
-      .from('profiles')
-      .select('user_id, full_name, role, account_status')
-      .eq('user_id', developerId)
-      .eq('role', 'developer')
-      .eq('account_status', 'active')
-      .maybeSingle();
-
     if (!dev) {
       return NextResponse.json(
         { ok: false, error: 'Target developer account not found or inactive.' },
         { status: 404 }
       );
     }
-
-    // 3. Prevent duplicate pending requests for the same project + developer
-    const { data: existing } = await auth.supabase
-      .from('project_invitations')
-      .select('id, status')
-      .eq('project_id', projectId)
-      .eq('developer_id', developerId)
-      .eq('status', 'pending')
-      .maybeSingle();
 
     if (existing) {
       return NextResponse.json(
@@ -174,17 +182,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: invitation, error: invErr } = await auth.supabase
-      .from('project_invitations')
-      .insert({
-        project_id: projectId,
-        client_id: auth.user.id,
-        developer_id: developerId,
-        message,
-        status: 'pending',
-      })
-      .select()
-      .single();
+    // Insert invitation and update project status in parallel for fast response with full consistency
+    const [invRes] = await Promise.all([
+      auth.supabase
+        .from('project_invitations')
+        .insert({
+          project_id: projectId,
+          client_id: auth.user.id,
+          developer_id: developerId,
+          message,
+          status: 'pending',
+        })
+        .select('id, project_id, client_id, developer_id, message, status, created_at')
+        .single(),
+      auth.supabase
+        .from('projects')
+        .update({ status: 'awaiting_response', updated_at: new Date().toISOString() })
+        .eq('id', projectId)
+        .eq('client_id', auth.user.id),
+    ]);
+
+    const invitation = invRes.data;
+    const invErr = invRes.error;
 
     if (invErr || !invitation) {
       return NextResponse.json(
@@ -193,24 +212,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update project status to `awaiting_response` (NEVER `active` until accepted!)
-    await auth.supabase
-      .from('projects')
-      .update({ status: 'awaiting_response', updated_at: new Date().toISOString() })
-      .eq('id', projectId)
-      .eq('client_id', auth.user.id);
+    const senderName = senderProfile?.full_name?.trim() || 'A client';
 
-    // Notify developer
-    await createServerNotification({
-      userId: developerId,
-      type: 'project_request',
-      title: 'New Project Request',
-      description: `You received an invitation for "${project.name}".`,
-      href: '/developer/requests',
-      projectId,
+    // Dispatch developer notification asynchronously after response returns
+    after(async () => {
+      try {
+        await createServerNotification({
+          userId: developerId,
+          type: 'project_request',
+          title: 'New Project Request',
+          description: `${senderName} sent you a project invitation for "${project.name}".`,
+          href: '/developer/requests',
+          projectId,
+        });
+      } catch {
+        // Non-fatal background notification
+      }
     });
 
-    return NextResponse.json({ ok: true, request: invitation }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, request: invitation, projectStatus: 'awaiting_response' },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : 'Unable to send request.' },

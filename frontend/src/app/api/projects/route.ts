@@ -38,14 +38,32 @@ export async function GET() {
       )
     );
 
-    const { data: profiles } = userIds.length
-      ? await auth.supabase
-          .from('profiles')
-          .select('user_id, full_name, avatar_url, email')
-          .in('user_id', userIds)
-      : { data: [] };
+    const projectIds = projects.map((p) => p.id);
+
+    const [{ data: profiles }, { data: convs }] = await Promise.all([
+      userIds.length
+        ? auth.supabase
+            .from('profiles')
+            .select('user_id, full_name, avatar_url, email')
+            .in('user_id', userIds)
+        : Promise.resolve({ data: [] }),
+      projectIds.length
+        ? auth.supabase
+            .from('conversations')
+            .select('id, project_id, client_id, developer_id')
+            .in('project_id', projectIds)
+        : Promise.resolve({ data: [] }),
+    ]);
 
     const profileMap = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+    const convByProject = new Map<string, string>();
+    for (const c of convs ?? []) {
+      if (c.project_id && (c.client_id === auth.user.id || c.developer_id === auth.user.id)) {
+        if (!convByProject.has(c.project_id)) {
+          convByProject.set(c.project_id, c.id);
+        }
+      }
+    }
 
     const enriched = projects.map((p) => {
       const client = p.client_id ? profileMap.get(p.client_id) : null;
@@ -56,6 +74,7 @@ export async function GET() {
         clientAvatarUrl: client?.avatar_url ?? null,
         developerName: dev?.full_name || null,
         developerAvatarUrl: dev?.avatar_url ?? null,
+        conversationId: convByProject.get(p.id) ?? null,
       };
     });
 
