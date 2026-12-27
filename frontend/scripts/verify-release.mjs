@@ -19,6 +19,8 @@ function checkStatus(response, expected) {
 
 const pages = ['/', '/terms', '/privacy', '/help', '/docs/api', '/briefresolve.openapi.json', '/briefresolve.postman_collection.json'];
 await Promise.all(pages.map(async path => checkStatus(await probe(path), 200)));
+const postman = await (await probe('/briefresolve.postman_collection.json')).json();
+assert.ok(postman.item?.some(item => item.name === '4. Replay creation without a duplicate'), 'The live domain is serving an older Postman collection');
 await Promise.all(['/client/projects', '/developer/dashboard'].map(async path => {
   const response = await probe(path);
   assert.ok([302, 303, 307, 308].includes(response.status), `${path} must redirect signed-out visitors`);

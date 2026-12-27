@@ -22,7 +22,8 @@ export default function ApiDocsPage() {
           <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-700">
             <li>Create a key in <Link className="font-semibold text-blue-800 underline" href="/client/integrations">My Projects → BriefResolve API</Link> using a client account.</li>
             <li>Import the Postman collection and set your deployment URL and API key. Keep the key in your backend or Postman environment.</li>
-            <li>Run the bakery example to create a brief. Update the Yes/No answers and run the finalize request to see the final scope as JSON.</li>
+            <li>Run the bakery example to create and finalize a brief. Change <code>onlinePayment</code> to <code>no</code> and run it again to compare the two checkout outcomes.</li>
+            <li>Run Replay creation to confirm that the same intake key returns the saved brief ID.</li>
           </ol>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-blue-800">
             <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/briefresolve.openapi.json" download>Download OpenAPI spec</a>
