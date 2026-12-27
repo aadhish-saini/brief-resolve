@@ -2,11 +2,13 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { redirect, useRouter, useSearchParams } from 'next/navigation';
-import { usesClerk } from '@/lib/auth/provider';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
 import { changePasswordWithReauth, updatePassword } from '@/lib/supabase/auth-service';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import {
+  createSupabaseAuthBrowserClient as createSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from '@/lib/supabase/client';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 import { MIN_PASSWORD_LENGTH } from '@/lib/validation/register';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
@@ -498,7 +500,6 @@ function ResetPasswordContent() {
 }
 
 export default function ResetPasswordPage() {
-  if (usesClerk()) redirect('/account');
   return (
     <Suspense
       fallback={

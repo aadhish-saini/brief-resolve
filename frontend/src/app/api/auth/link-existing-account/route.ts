@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { linkClerkToExistingSupabaseAccount } from '@/lib/auth/clerk-onboarding';
-import { usesClerk } from '@/lib/auth/provider';
+import { getActiveClerkUserId } from '@/lib/auth/identity';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 
 export const runtime = 'nodejs';
@@ -23,8 +23,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: 'Open BriefResolve directly to link your account.' }, { status: 403 });
   }
 
-  if (!usesClerk()) {
-    return NextResponse.json({ ok: false, error: 'Clerk authentication is not enabled.' }, { status: 400 });
+  const clerkUserId = await getActiveClerkUserId();
+  if (!clerkUserId) {
+    return NextResponse.json(
+      { ok: false, error: 'Sign in with Google (Clerk) before linking an existing account.' },
+      { status: 401 }
+    );
   }
 
   const limited = await enforceRateLimit(request, RATE_LIMIT_RULES.auth);

@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { usesClerk } from '@/lib/auth/provider';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { persistInitialRoleForUser } from '@/lib/supabase/server-auth';
 import {
@@ -29,7 +28,6 @@ function redirectAndClearOAuthCookies(targetUrl: URL): NextResponse {
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
-  if (usesClerk()) return redirectAndClearOAuthCookies(new URL('/login', origin));
   const code = searchParams.get('code');
   const safeNext = getSafeNextPath(searchParams.get('next'));
 
@@ -150,7 +148,7 @@ export async function GET(request: NextRequest) {
     }
 
     // 2. Account genuinely has NO saved role yet:
-    //    If the user chose a role before launching Google OAuth, persist it NOW before redirecting.
+    //    If the user chose a role before launching GitHub OAuth, persist it NOW before redirecting.
     if (selectedRole) {
       const persisted = await persistInitialRoleForUser(supabase, user, selectedRole);
       if (persisted.ok) {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readWorkspaceIdentity, type WorkspaceUser } from '@/lib/auth/identity';
+import type { AuthProviderKind } from '@/lib/auth/provider';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from './admin';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
@@ -25,6 +26,7 @@ export interface ApiAuthSuccess {
   ok: true;
   supabase: SupabaseClient;
   user: WorkspaceUser;
+  provider: AuthProviderKind;
   role: UserRole;
 }
 
@@ -51,9 +53,9 @@ export async function requireApiAuth(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
+  const { user, provider, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
 
-  if (!user || unavailable) {
+  if (!user || !provider || unavailable) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -109,7 +111,7 @@ export async function requireApiAuth(
     };
   }
 
-  return { ok: true, supabase, user, role: resolved.role };
+  return { ok: true, supabase, user, provider, role: resolved.role };
 }
 
 /**

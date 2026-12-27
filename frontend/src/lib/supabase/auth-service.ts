@@ -1,6 +1,9 @@
-import { createSupabaseBrowserClient, isSupabaseConfigured } from './client';
+import {
+  createSupabaseAuthBrowserClient,
+  isSupabaseConfigured,
+} from './client';
 import { getBrowserClerk } from '@/lib/auth/browser';
-import { usesClerk } from '@/lib/auth/provider';
+import { isClerkConfigured } from '@/lib/auth/provider';
 import {
   formatRoleLabel,
   getRoleHomePath,
@@ -20,8 +23,78 @@ export interface AuthActionResult {
 }
 
 const NOT_CONFIGURED_MESSAGE =
-  'Supabase Auth is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to frontend/.env.local and enable Google/GitHub providers in your Supabase Dashboard.';
+  'Supabase Auth is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to frontend/.env.local and enable the GitHub provider in your Supabase Dashboard.';
 
+const CLERK_NOT_CONFIGURED_MESSAGE =
+  'Google authentication via Clerk is not configured yet. Add NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY to frontend/.env.local and enable Google in your Clerk Dashboard.';
+
+async function saveOAuthIntent(role: UserRole | undefined, intent: 'login' | 'signup') {
+  if (!role) return;
+  await fetch('/api/auth/oauth-intent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role, intent }),
+  }).catch(() => {
+    // Non-fatal fallback; callback routes missing cookies to /auth/select-role
+  });
+}
+
+/**
+ * Initiates Google OAuth STRICTLY through Clerk.
+ * NEVER falls back to Supabase OAuth.
+ */
+export async function signInWithGoogleViaClerk(options?: {
+  role?: UserRole;
+  intent?: 'login' | 'signup';
+}): Promise<AuthActionResult> {
+  if (!isClerkConfigured()) {
+    return { ok: false, error: CLERK_NOT_CONFIGURED_MESSAGE };
+  }
+
+  try {
+    // Persist chosen role & intent in short-lived HttpOnly cookies BEFORE redirecting to Google
+    await saveOAuthIntent(options?.role, options?.intent ?? 'login');
+
+    const clerk = await getBrowserClerk();
+    if (!clerk?.client) {
+      return {
+        ok: false,
+        error: 'Clerk is still loading or unavailable. Please refresh and try again.',
+      };
+    }
+
+    const callbackUrl = `${window.location.origin}/auth/clerk-callback`;
+    const completeUrl = `${window.location.origin}/auth/clerk-complete`;
+
+    if (options?.intent === 'signup') {
+      await clerk.client.signUp.authenticateWithRedirect({
+        strategy: 'oauth_google',
+        redirectUrl: callbackUrl,
+        redirectUrlComplete: completeUrl,
+      });
+    } else {
+      await clerk.client.signIn.authenticateWithRedirect({
+        strategy: 'oauth_google',
+        redirectUrl: callbackUrl,
+        redirectUrlComplete: completeUrl,
+      });
+    }
+
+    return { ok: true };
+  } catch (err) {
+    const clerkErr = err as { errors?: Array<{ longMessage?: string; message?: string }> };
+    const message =
+      clerkErr?.errors?.[0]?.longMessage ||
+      clerkErr?.errors?.[0]?.message ||
+      (err instanceof Error ? err.message : 'Unable to start Google sign-in via Clerk.');
+    return { ok: false, error: message };
+  }
+}
+
+/**
+ * Initiates GitHub OAuth STRICTLY through Supabase Auth.
+ * Google MUST use Clerk (`signInWithGoogleViaClerk`) and NEVER falls back to Supabase.
+ */
 export async function signInWithOAuthProvider(
   provider: OAuthProvider,
   options?: {
@@ -30,41 +103,30 @@ export async function signInWithOAuthProvider(
     intent?: 'login' | 'signup';
   }
 ): Promise<AuthActionResult> {
+  if (provider === 'google') {
+    return signInWithGoogleViaClerk({
+      role: options?.role,
+      intent: options?.intent,
+    });
+  }
+
   if (!isSupabaseConfigured()) {
     return { ok: false, error: NOT_CONFIGURED_MESSAGE };
   }
 
   try {
-    // Persist the chosen role & intent in short-lived HttpOnly cookies BEFORE leaving
-    // for Google/GitHub so Supabase stripping query params cannot drop the role.
-    if (options?.role) {
-      await fetch('/api/auth/oauth-intent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role: options.role,
-          intent: options.intent ?? 'login',
-        }),
-      }).catch(() => {
-        // Non-fatal fallback; callback handles missing cookies via /auth/select-role
-      });
-    }
+    // Persist the chosen role & intent in short-lived HttpOnly cookies BEFORE leaving for GitHub
+    await saveOAuthIntent(options?.role, options?.intent ?? 'login');
 
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const redirectTo =
       options?.nextPath === '/reset-password'
         ? `${window.location.origin}/auth/callback?next=/reset-password`
         : `${window.location.origin}/auth/callback`;
 
     const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo,
-        queryParams:
-          provider === 'google'
-            ? { access_type: 'offline', prompt: 'select_account' }
-            : undefined,
-      },
+      provider: 'github',
+      options: { redirectTo },
     });
 
     if (error) {
@@ -75,7 +137,7 @@ export async function signInWithOAuthProvider(
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Unable to start OAuth sign-in.',
+      error: err instanceof Error ? err.message : 'Unable to start GitHub OAuth sign-in.',
     };
   }
 }
@@ -91,7 +153,7 @@ export async function signInWithEmail(
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
@@ -129,7 +191,6 @@ export async function signInWithEmail(
       };
     }
 
-    // Always route to the saved account role's dashboard regardless of the login toggle
     return {
       ok: true,
       role: registeredRole,
@@ -155,7 +216,7 @@ export async function signUpWithEmail(params: {
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const emailRedirectTo = `${window.location.origin}/auth/callback?role=${params.role}&intent=signup`;
 
     const { data, error } = await supabase.auth.signUp({
@@ -194,7 +255,6 @@ export async function signUpWithEmail(params: {
       };
     }
 
-    // Read back the authoritative role stored in backend (existing profiles are never overwritten)
     let storedRole: UserRole = params.role;
     if (data.user) {
       const { data: profile, error: profileError } = await supabase
@@ -237,7 +297,7 @@ export async function requestPasswordReset(
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const redirectTo = `${window.location.origin}/auth/callback?next=/reset-password`;
 
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
@@ -271,7 +331,7 @@ export async function updatePassword(newPassword: string): Promise<AuthActionRes
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const {
       data: { user },
       error: userError,
@@ -303,7 +363,7 @@ export async function updatePassword(newPassword: string): Promise<AuthActionRes
 }
 
 /**
- * Changes the password for an already logged-in user after securely verifying
+ * Changes the password for an already logged-in Supabase user after securely verifying
  * their current password via reauthentication (required by Supabase Secure Password Change).
  */
 export async function changePasswordWithReauth(
@@ -319,7 +379,7 @@ export async function changePasswordWithReauth(
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const {
       data: { user },
       error: userError,
@@ -332,7 +392,6 @@ export async function changePasswordWithReauth(
       };
     }
 
-    // Reauthenticate with current password before calling updateUser
     const { error: reauthError } = await supabase.auth.signInWithPassword({
       email: user.email,
       password: currentPassword,
@@ -342,12 +401,13 @@ export async function changePasswordWithReauth(
       const msg = reauthError.message.toLowerCase();
       if (msg.includes('invalid login') || msg.includes('invalid credentials')) {
         const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
-        const hasEmailProvider = providers.includes('email') || user.app_metadata?.provider === 'email';
+        const hasEmailProvider =
+          providers.includes('email') || user.app_metadata?.provider === 'email';
         return {
           ok: false,
           error: hasEmailProvider
             ? 'Current password is incorrect. Please check and try again.'
-            : 'If you signed up with Google, use "Forgot password" to set a password for email sign-in.',
+            : 'If you signed up with GitHub, use "Forgot password" to set a password for email sign-in.',
         };
       }
       return { ok: false, error: reauthError.message };
@@ -372,22 +432,25 @@ export async function changePasswordWithReauth(
 }
 
 export async function signOutUser(): Promise<AuthActionResult> {
-  if (usesClerk()) {
+  // Sign out cleanly from whichever provider currently holds an active session
+  if (isClerkConfigured()) {
     try {
       const clerk = await getBrowserClerk();
-      if (!clerk) return { ok: false, error: 'Clerk is unavailable. Retry signing out.' };
-      await clerk.signOut({ redirectUrl: '/' });
-      return { ok: true };
+      if (clerk?.session) {
+        await clerk.signOut({ redirectUrl: '/' });
+        return { ok: true };
+      }
     } catch {
-      return { ok: false, error: 'Could not sign out. Please try again.' };
+      return { ok: false, error: 'Could not sign out from Google (Clerk). Please try again.' };
     }
   }
+
   if (!isSupabaseConfigured()) {
     return { ok: true };
   }
 
   try {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = createSupabaseAuthBrowserClient();
     const { error } = await supabase.auth.signOut();
     if (error) {
       return { ok: false, error: error.message };

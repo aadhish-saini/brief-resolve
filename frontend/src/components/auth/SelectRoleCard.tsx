@@ -10,14 +10,19 @@ import type { UserRole } from '@/lib/supabase/roles';
 interface SelectRoleCardProps {
   email: string;
   initialRole?: UserRole;
+  initialLinkRequired?: boolean;
 }
 
-export function SelectRoleCard({ email, initialRole = 'client' }: SelectRoleCardProps) {
+export function SelectRoleCard({
+  email,
+  initialRole = 'client',
+  initialLinkRequired = false,
+}: SelectRoleCardProps) {
   const router = useRouter();
   const [role, setRole] = useState<UserRole>(initialRole);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [needsLink, setNeedsLink] = useState(false);
+  const [needsLink, setNeedsLink] = useState(initialLinkRequired);
   const [existingPassword, setExistingPassword] = useState('');
   const [linking, setLinking] = useState(false);
 

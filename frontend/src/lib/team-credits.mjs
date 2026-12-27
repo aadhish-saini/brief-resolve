@@ -1,6 +1,6 @@
 export const teamCredits = {
   event: 'CodeWarriors India 2026',
-  teamName: 'CodeWarriors',
+  teamName: 'CritCodes',
   members: [
     { name: 'Kashvi', role: 'Team lead' },
     { name: 'Swasti Gupta' },

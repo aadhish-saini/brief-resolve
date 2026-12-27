@@ -1,24 +1,23 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
-import { readWorkspaceIdentity } from '@/lib/auth/identity';
-import { usesClerk } from '@/lib/auth/provider';
+import { getActiveClerkUserId, readWorkspaceIdentity } from '@/lib/auth/identity';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 
 /**
- * Server-side session inspection endpoint.
- * Validates the user JWT against Supabase Auth via `getUser()` and resolves
- * the authoritative role from `public.profiles` -> `app_metadata` -> signup fallback.
+ * Server-side provider-aware session inspection endpoint.
+ * Supports both Clerk (Google OAuth) and Supabase Auth (GitHub OAuth / email/password).
  * Never exposes secret keys.
  */
 export async function GET() {
   if (!isSupabaseConfigured()) {
-    const signedIn = usesClerk() && Boolean((await auth()).userId);
+    const clerkUserId = await getActiveClerkUserId();
+    const signedIn = Boolean(clerkUserId);
     return NextResponse.json(
       {
         configured: false,
         authenticated: signedIn,
+        provider: signedIn ? 'clerk' : null,
         user: null,
         role: null,
         roleSource: 'unset',
@@ -30,15 +29,24 @@ export async function GET() {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { user, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
+    const { user, provider, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
     if (unavailable) {
-      return NextResponse.json({ configured: true, authenticated: signedIn, error: 'Workspace identity is temporarily unavailable.' }, { status: 503 });
+      return NextResponse.json(
+        {
+          configured: true,
+          authenticated: signedIn,
+          provider,
+          error: 'Workspace identity is temporarily unavailable.',
+        },
+        { status: 503 }
+      );
     }
     if (!user) {
       return NextResponse.json(
         {
           configured: true,
           authenticated: signedIn,
+          provider,
           user: null,
           role: null,
           roleSource: 'unset',
@@ -65,6 +73,7 @@ export async function GET() {
       {
         configured: true,
         authenticated: true,
+        provider,
         user: {
           id: user.id,
           email: profile?.email || user.email,

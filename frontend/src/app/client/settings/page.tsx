@@ -1,8 +1,7 @@
 'use client';
 
-import { usesClerk } from '@/lib/auth/provider';
-
 import React, { useEffect, useState } from 'react';
+import { getBrowserAuthProvider } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -27,6 +26,11 @@ export default function ClientSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [authProvider, setAuthProvider] = useState<'clerk' | 'supabase' | null>(null);
+
+  useEffect(() => {
+    void getBrowserAuthProvider().then(setAuthProvider);
+  }, []);
 
   const [prefs, setPrefs] = useState({
     emailNotifications: true,
@@ -227,11 +231,11 @@ export default function ClientSettingsPage() {
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <Link
-                  href={usesClerk() ? '/account' : '/reset-password?mode=change'}
+                  href={authProvider === 'clerk' ? '/account' : '/reset-password?mode=change'}
                   className="w-full sm:w-auto min-h-[40px] px-4 dev-btn dev-soft text-[13px] font-medium inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>{usesClerk() ? 'Manage sign-in' : 'Reset password'}</span>
+                  <span>{authProvider === 'clerk' ? 'Manage sign-in' : 'Reset password'}</span>
                 </Link>
                 <button
                   type="button"

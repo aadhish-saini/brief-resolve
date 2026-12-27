@@ -1,6 +1,6 @@
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest } from 'next/server';
-import { usesClerk } from '@/lib/auth/provider';
+import { getActiveClerkUserId } from '@/lib/auth/identity';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
@@ -68,7 +68,9 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  if (usesClerk()) {
+  // Dispatch strictly by the caller's ACTIVE session provider (not a global flag)
+  const activeClerkUserId = await getActiveClerkUserId();
+  if (activeClerkUserId) {
     const session = await auth();
     const issuer = session.sessionClaims?.iss;
     if (!session.userId || typeof issuer !== 'string') {

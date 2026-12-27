@@ -28,15 +28,15 @@ export async function requireRole(
   expectedRole: UserRole
 ): Promise<VerifiedSessionUser | null> {
   if (!isSupabaseConfigured()) {
-    if (usesClerk()) redirect((await auth()).userId ? '/auth/select-role' : '/login');
+    if (usesClerk() && (await auth()).userId) redirect('/auth/select-role');
     return null;
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, signedIn } = await readWorkspaceIdentity(supabase);
+  const { user, signedIn, provider } = await readWorkspaceIdentity(supabase);
 
   if (!user) {
-    if (usesClerk()) redirect(signedIn ? '/auth/select-role' : '/login');
+    if (signedIn && provider === 'clerk') redirect('/auth/select-role');
     redirect('/?auth=login&auth_error=Please+sign+in+to+access+your+workspace.');
   }
 

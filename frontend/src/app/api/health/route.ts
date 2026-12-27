@@ -41,7 +41,15 @@ export async function GET() {
       status: healthy ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
       services: {
-        auth: clerkEnabled ? 'clerk' : supabaseConfig ? 'supabase' : 'unconfigured',
+        auth: clerkEnabled && supabaseConfig
+          ? 'hybrid'
+          : clerkEnabled
+          ? 'clerk'
+          : supabaseConfig
+          ? 'supabase'
+          : 'unconfigured',
+        googleClerk: clerkEnabled ? 'configured' : 'unconfigured',
+        githubSupabase: supabaseConfig ? 'configured' : 'unconfigured',
         supabase: supabaseConfig ? (databaseReachable ? 'up' : 'unreachable') : 'unconfigured',
         workspace: workspaceStatus,
         ai: aiConfigured() ? 'configured' : 'unconfigured',

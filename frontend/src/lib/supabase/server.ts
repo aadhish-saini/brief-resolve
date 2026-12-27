@@ -2,12 +2,16 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { cookies } from 'next/headers';
-import { usesClerk } from '@/lib/auth/provider';
+import { isClerkConfigured } from '@/lib/auth/provider';
 import { getSupabasePublicConfig } from './env';
 
 /**
- * Supabase server client for Server Components, Server Actions, and Route Handlers.
- * Uses the signed-in identity's token so Supabase row-level security applies.
+ * Provider-aware Supabase server client for Server Components, Server Actions, and Route Handlers.
+ *
+ * - Active Clerk session (Google OAuth): injects the Clerk JWT via `accessToken` so
+ *   PostgreSQL RLS resolves `public.briefresolve_actor_id()` from `clerk_identities`.
+ * - Active Supabase session (GitHub OAuth / email/password): uses `@supabase/ssr` cookies
+ *   so PostgreSQL RLS resolves `auth.uid()` directly.
  */
 export async function createSupabaseServerClient() {
   const config = getSupabasePublicConfig();
@@ -17,9 +21,17 @@ export async function createSupabaseServerClient() {
     );
   }
 
-  if (usesClerk()) {
-    const session = await auth();
-    return createClient(config.url, config.publishableKey, { accessToken: () => session.getToken() });
+  if (isClerkConfigured()) {
+    try {
+      const session = await auth();
+      if (session.userId) {
+        return createClient(config.url, config.publishableKey, {
+          accessToken: () => session.getToken(),
+        });
+      }
+    } catch {
+      // No Clerk request context or Clerk unavailable — fall through to Supabase cookie client
+    }
   }
 
   const cookieStore = await cookies();

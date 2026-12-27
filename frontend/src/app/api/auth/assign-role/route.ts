@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
-import { usesClerk } from '@/lib/auth/provider';
+import { getActiveClerkUserId } from '@/lib/auth/identity';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { persistInitialRoleForUser } from '@/lib/supabase/server-auth';
@@ -41,7 +41,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (usesClerk()) return await assignClerkRole(body.role);
+    // Dispatch strictly by the caller's ACTIVE session provider (not a global flag)
+    const clerkUserId = await getActiveClerkUserId();
+    if (clerkUserId) return await assignClerkRole(body.role);
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },

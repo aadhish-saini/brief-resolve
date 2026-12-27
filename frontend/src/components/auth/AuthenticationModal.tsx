@@ -155,6 +155,7 @@ export function AuthenticationModal({
     setFeedback(null);
     setOauthLoading(key);
 
+    // Google routes strictly through Clerk; GitHub routes strictly through Supabase Auth
     const result = await signInWithOAuthProvider(key, {
       role: selectedRole,
       intent: mode === 'signup' ? 'signup' : 'login',
@@ -166,7 +167,6 @@ export function AuthenticationModal({
         text: result.error ?? `Could not start ${provider} authentication.`,
       });
     }
-    // When ok === true, Supabase redirects the browser to Google/GitHub.
   }
 
   async function handleLoginSubmit(event: React.FormEvent<HTMLFormElement>) {
