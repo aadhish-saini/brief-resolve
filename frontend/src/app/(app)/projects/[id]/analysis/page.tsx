@@ -1,21 +1,8 @@
-import { RoutePlaceholder } from '@/components/ui/RoutePlaceholder';
+import { redirect } from 'next/navigation';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
-interface AnalysisPageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function AnalysisPage({ params }: AnalysisPageProps) {
+export default async function ProjectEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <RoutePlaceholder
-      eyebrow="AI Analysis"
-      title="AI Analysis Results"
-      description="Displays extracted Confirmed, Unclear, and Missing requirements linked to exact source quotes from the client message."
-      routePath={`/projects/${id}/analysis`}
-      backLabel="Create Project"
-      backHref="/projects/new"
-      nextStepLabel="Requirements Review"
-      nextStepHref={`/projects/${id}/review`}
-    />
-  );
+  if (!uuidSchema.safeParse(id).success) redirect('/client/projects');
+  redirect(`/client/projects/${id}?tab=input`);
 }

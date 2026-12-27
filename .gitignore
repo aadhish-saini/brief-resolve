@@ -7,9 +7,11 @@
 # Dependencies & build output
 node_modules/
 .next/
+.next-dev/
 out/
 build/
 *.tsbuildinfo
+next-env.d.ts
 
 # Logs & OS files
 npm-debug.log*

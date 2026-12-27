@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { CheckCircle2, KeyRound, LogOut, Monitor, ShieldCheck, User } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import { signOutUser } from '@/lib/supabase/auth-service';
+import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
+import { NotificationSoundToggle } from '@/components/notifications/NotificationSoundToggle';
 
 export default function DeveloperSettingsPage() {
   const router = useRouter();
@@ -16,6 +18,8 @@ export default function DeveloperSettingsPage() {
   const [fullName, setFullName] = useState(profile.fullName);
   const [title, setTitle] = useState(profile.title);
   const [bio, setBio] = useState(profile.bio);
+  const [saving, setSaving] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const [prefs, setPrefs] = useState({
@@ -39,19 +43,30 @@ export default function DeveloperSettingsPage() {
 
   async function handleSaveAccount(e: React.FormEvent) {
     e.preventDefault();
-    if (!fullName.trim()) return;
-    const res = await updateProfile({
-      fullName: fullName.trim(),
-      title: title.trim(),
-      bio: bio.trim(),
-    });
-    showSaved(res.note);
+    if (!fullName.trim() || saving) return;
+    setSaving(true);
+    try {
+      const res = await updateProfile({
+        fullName: fullName.trim(),
+        title: title.trim(),
+        bio: bio.trim(),
+      });
+      showSaved(res.note);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleLogout() {
-    await signOutUser();
-    router.push('/');
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await signOutUser();
+      router.push('/');
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const initials = (profile.fullName || 'D')
@@ -200,9 +215,11 @@ export default function DeveloperSettingsPage() {
               <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 pt-1">
                 <button
                   type="submit"
-                  className="w-full sm:w-auto min-h-[40px] px-5 dev-btn dev-blue text-[13.5px] font-medium"
+                  disabled={saving}
+                  className="w-full sm:w-auto min-w-[132px] min-h-[40px] px-5 dev-btn dev-blue text-[13.5px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-70"
                 >
-                  Save Profile
+                  {saving && <ButtonSpinner className="w-4 h-4" />}
+                  <span>{saving ? 'Saving...' : 'Save Profile'}</span>
                 </button>
               </div>
             </form>
@@ -227,7 +244,7 @@ export default function DeveloperSettingsPage() {
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <Link
-                  href={usesClerk() ? '/account' : '/reset-password'}
+                  href={usesClerk() ? '/account' : '/reset-password?mode=change'}
                   className="w-full sm:w-auto min-h-[40px] px-4 dev-btn dev-soft text-[13px] font-medium inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
@@ -235,16 +252,21 @@ export default function DeveloperSettingsPage() {
                 </Link>
                 <button
                   type="button"
+                  disabled={loggingOut}
                   onClick={handleLogout}
-                  className="w-full sm:w-auto min-h-[40px] px-4 dev-btn text-[13px] font-medium inline-flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto min-h-[40px] px-4 dev-btn text-[13px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-70"
                   style={{
                     color: '#d92d20',
                     background: '#fdf0f2',
                     borderColor: '#f7caca',
                   }}
                 >
-                  <LogOut className="w-4 h-4 shrink-0" />
-                  <span>Logout of Session</span>
+                  {loggingOut ? (
+                    <ButtonSpinner className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <LogOut className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{loggingOut ? 'Signing out...' : 'Logout of Session'}</span>
                 </button>
               </div>
             </section>
@@ -257,6 +279,9 @@ export default function DeveloperSettingsPage() {
                 Notification Settings
               </h2>
               <div className="divide-y divide-[#dbe8f6]">
+                <NotificationSoundToggle
+                  onChange={() => showSaved('Notification sound preference updated.')}
+                />
                 {(
                   [
                     [

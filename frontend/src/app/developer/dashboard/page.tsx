@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import { ProfileCompletionBanner } from '@/components/developer/ProfileCompletionBanner';
+import { ListSkeleton, SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 export default function DeveloperDashboardPage() {
-  const { profile, schemaReady, projects, requests, files, conversations } =
+  const { profile, schemaReady, loading, projects, requests, files, conversations } =
     useDeveloperWorkspace();
 
   const stats = useMemo(() => {
@@ -93,9 +94,13 @@ export default function DeveloperDashboardPage() {
             >
               <div className="min-w-0">
                 <p className="text-[12px] xl:text-[12.5px] text-[#475467] truncate">{label}</p>
-                <p className="mt-1 text-[24px] font-bold text-[#101828] leading-none tabular-nums">
-                  {value}
-                </p>
+                {loading ? (
+                  <SkeletonBlock className="mt-1.5 h-6 w-10" />
+                ) : (
+                  <p className="mt-1 text-[24px] font-bold text-[#101828] leading-none tabular-nums">
+                    {value}
+                  </p>
+                )}
               </div>
               <span className={`w-10 h-10 rounded-[11px] grid place-items-center shrink-0 ${accent}`}>
                 <Icon className="w-5 h-5" />
@@ -118,6 +123,11 @@ export default function DeveloperDashboardPage() {
               </Link>
             </div>
 
+            {loading && projects.length === 0 ? (
+              <ListSkeleton rows={3} />
+            ) : projects.length === 0 ? (
+              <p className="text-[13px] text-[#667085] py-4">No assigned projects yet.</p>
+            ) : (
             <div className="overflow-x-auto dev-scroll">
               <table className="w-full min-w-[540px] text-left border-collapse text-[13px]">
                 <thead>
@@ -161,6 +171,7 @@ export default function DeveloperDashboardPage() {
                 </tbody>
               </table>
             </div>
+            )}
           </section>
 
           {/* New Project Requests */}
@@ -175,7 +186,9 @@ export default function DeveloperDashboardPage() {
               </Link>
             </div>
 
-            {requests.filter((r) => r.status === 'pending').length === 0 ? (
+            {loading && requests.length === 0 ? (
+              <ListSkeleton rows={2} />
+            ) : requests.filter((r) => r.status === 'pending').length === 0 ? (
               <p className="text-[13px] text-[#667085] py-4">No pending invitations right now.</p>
             ) : (
               <div className="flex flex-col gap-2.5">
@@ -240,6 +253,11 @@ export default function DeveloperDashboardPage() {
               </Link>
             </div>
 
+            {loading && files.length === 0 ? (
+              <ListSkeleton rows={3} />
+            ) : files.length === 0 ? (
+              <p className="text-[13px] text-[#667085] py-4">No files shared yet.</p>
+            ) : (
             <div className="divide-y divide-[#dbe8f6]">
               {files.slice(0, 4).map((f) => (
                 <div
@@ -278,6 +296,7 @@ export default function DeveloperDashboardPage() {
                 </div>
               ))}
             </div>
+            )}
           </section>
 
           {/* Recent Messages */}
@@ -292,6 +311,11 @@ export default function DeveloperDashboardPage() {
               </Link>
             </div>
 
+            {loading && conversations.length === 0 ? (
+              <ListSkeleton rows={3} />
+            ) : conversations.length === 0 ? (
+              <p className="text-[13px] text-[#667085] py-4">No messages yet.</p>
+            ) : (
             <div className="divide-y divide-[#dbe8f6]">
               {conversations.slice(0, 3).map((c) => {
                 const last = c.messages[c.messages.length - 1];
@@ -322,6 +346,7 @@ export default function DeveloperDashboardPage() {
                 );
               })}
             </div>
+            )}
           </section>
         </div>
       </div>

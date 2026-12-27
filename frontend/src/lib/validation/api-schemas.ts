@@ -47,6 +47,7 @@ export const conversationCreateSchema = z
 export const messageCreateSchema = z
   .object({
     text: z.string().trim().max(4000).optional().default(''),
+    clientMessageId: z.string().trim().min(1).max(80).optional(),
     attachmentId: uuidSchema.nullable().optional(),
     attachmentName: z.string().trim().max(255).nullable().optional(),
     attachmentMime: z.string().trim().max(120).nullable().optional(),
@@ -56,6 +57,13 @@ export const messageCreateSchema = z
   .refine((v) => Boolean(v.text || v.attachmentName), {
     message: 'Message text or attachment is required.',
   });
+
+export const messageReceiptSchema = z
+  .object({
+    action: z.enum(['delivered', 'read']).optional().default('read'),
+    messageIds: z.array(uuidSchema).max(200).optional(),
+  })
+  .strict();
 
 export const projectCreateSchema = z
   .object({

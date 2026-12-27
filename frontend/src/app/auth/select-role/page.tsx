@@ -5,7 +5,7 @@ import { auth, currentUser } from '@clerk/nextjs/server';
 import { readWorkspaceIdentity } from '@/lib/auth/identity';
 import { usesClerk } from '@/lib/auth/provider';
 import { SelectRoleCard } from '@/components/auth/SelectRoleCard';
-import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { isSupabaseAdminConfigured, isSupabaseConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 
@@ -18,15 +18,15 @@ export default async function SelectRolePage({ searchParams }: { searchParams: P
   if (!isSupabaseConfigured()) {
     if (usesClerk()) {
       if (!(await auth()).userId) redirect('/login');
-      return <SetupUnavailable />;
+      return <SetupUnavailable setupRequired />;
     }
     redirect('/');
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
+  const { user, signedIn, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
 
-  if (unavailable) return <SetupUnavailable />;
+  if (unavailable) return <SetupUnavailable setupRequired={setupIssue === 'migration_required'} />;
   if (!signedIn) {
     if (usesClerk()) redirect('/login');
     redirect('/?auth=login&auth_error=Please+sign+in+to+continue.');
@@ -51,6 +51,8 @@ export default async function SelectRolePage({ searchParams }: { searchParams: P
     redirect(getRoleHomePath(resolved.role));
   }
 
+  if (usesClerk() && !isSupabaseAdminConfigured()) return <SetupUnavailable setupRequired />;
+
   const clerkEmail = usesClerk() ? (await currentUser())?.primaryEmailAddress?.emailAddress : null;
   const { role } = await searchParams;
   return (
@@ -68,10 +70,22 @@ export default async function SelectRolePage({ searchParams }: { searchParams: P
   );
 }
 
-function SetupUnavailable() {
-  return <main className="min-h-screen grid place-items-center p-6"><div className="max-w-md text-center rounded-2xl bg-white p-8 shadow-sm">
-    <h1 className="text-2xl font-semibold">Workspace temporarily unavailable</h1>
-    <p className="mt-3 text-slate-600">Account setup could not connect to BriefResolve. Please retry in a moment.</p>
-    <Link href="/" className="mt-4 inline-block text-blue-700 underline">Back to BriefResolve</Link>
-  </div></main>;
+function SetupUnavailable({ setupRequired = false }: { setupRequired?: boolean }) {
+  return (
+    <main className="grid min-h-screen place-items-center px-4 py-10">
+      <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
+        <h1 className="text-2xl font-semibold">{setupRequired ? 'Workspace setup is incomplete' : 'Workspace temporarily unavailable'}</h1>
+        <p className="mt-3 text-slate-600">
+          {setupRequired
+            ? 'You’re signed in. The team needs to finish configuring the project database before you can open a workspace.'
+            : 'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.'}
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-x-5 text-sm font-semibold text-blue-800">
+          <a href="/auth/select-role" className="inline-flex min-h-11 items-center hover:underline">Retry workspace</a>
+          <Link href="/help" className="inline-flex min-h-11 items-center hover:underline">Get help</Link>
+          <Link href="/" className="inline-flex min-h-11 items-center hover:underline">Back to BriefResolve</Link>
+        </div>
+      </div>
+    </main>
+  );
 }

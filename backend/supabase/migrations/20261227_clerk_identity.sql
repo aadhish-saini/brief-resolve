@@ -95,7 +95,14 @@ declare
   statement text;
 begin
   for managed in
-    select oid from pg_proc where oid in ('public.can_access_project(uuid)'::regprocedure, 'public.can_access_conversation(uuid)'::regprocedure)
+    select oid from pg_proc where oid in (
+      to_regprocedure('public.can_access_project(uuid)'),
+      to_regprocedure('public.can_access_conversation(uuid)'),
+      to_regprocedure('public.is_authenticated_client()'),
+      to_regprocedure('public.is_project_collaborator(uuid)'),
+      to_regprocedure('public.get_conversation_summaries()'),
+      to_regprocedure('public.protect_message_receipt_update()')
+    )
   loop
     execute replace(pg_get_functiondef(managed.oid), 'auth.uid()', 'public.briefresolve_actor_id()');
   end loop;

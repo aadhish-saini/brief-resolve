@@ -2,6 +2,8 @@
 
 BriefResolve turns a vague client request into a brief with source evidence, recorded scope decisions, and an assigned developer's kickoff review.
 
+[Production site](https://frontend-kappa-beryl-61.vercel.app/)
+
 ## Run locally
 
 Use Node.js 22 or later and a test Supabase project. Enable Clerk's native Supabase integration in both dashboards. On a new project, apply [the base schema](backend/supabase/schema.sql), then apply [the migrations](backend/supabase/migrations) in filename order. On an existing project, apply pending migrations in order.
@@ -15,7 +17,9 @@ npm run dev -- --hostname localhost --port 3002
 
 Fill in the two Clerk keys, Supabase URL, Supabase publishable key, and server-only Supabase secret in `.env.local`. Add `GEMINI_API_KEY` for AI analysis. Standard questions work without a Gemini key. Start or restart the server after setting the variables and open [localhost:3002](http://localhost:3002). [Frontend setup](frontend/README.md)
 
-For Vercel, set the project root to `frontend/`, add the same variables to the deployment environment, and redeploy. The application's `/api/health` reports whether the database is reachable and the workflow migration is present.
+For Vercel, set the project root to `frontend/`, add the same variables to the deployment environment, and redeploy. The application's `/api/health` reports whether the database is reachable and the workflow migration and server key are configured. Verify the main client and developer journeys using separate accounts after deploying.
+
+The workspaces also include developer profiles, project invitations, project-specific messaging with delivery and read receipts, and notification preferences.
 
 ## Round 3 improvements
 

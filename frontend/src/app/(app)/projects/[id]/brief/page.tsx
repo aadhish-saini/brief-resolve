@@ -1,21 +1,8 @@
-import { RoutePlaceholder } from '@/components/ui/RoutePlaceholder';
+import { redirect } from 'next/navigation';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
-interface BriefPageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function BriefPage({ params }: BriefPageProps) {
+export default async function ProjectEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <RoutePlaceholder
-      eyebrow="Output"
-      title="Final Project Brief"
-      description="Scaffold route for the verified, approved, and exportable project brief generated once blocking decisions are resolved."
-      routePath={`/projects/${id}/brief`}
-      backLabel="Clarification Questions"
-      backHref={`/projects/${id}/questions`}
-      nextStepLabel="Preview Client Reply"
-      nextStepHref="/reply/demo-token"
-    />
-  );
+  if (!uuidSchema.safeParse(id).success) redirect('/client/projects');
+  redirect(`/client/projects/${id}?tab=packet`);
 }

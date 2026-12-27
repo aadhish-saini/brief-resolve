@@ -4,6 +4,7 @@ import localFont from 'next/font/local';
 import './globals.css';
 import { ConnectionStatusBanner } from '@/components/ui/ConnectionStatusBanner';
 import { usesClerk } from '@/lib/auth/provider';
+import { TopProgressBar } from '@/components/ui/TopProgressBar';
 
 const instrumentSans = localFont({
   src: '../../public/fonts/instrument-sans.woff2',
@@ -35,7 +36,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const content = <>{children}<ConnectionStatusBanner /></>;
+  const content = <><TopProgressBar />{children}<ConnectionStatusBanner /></>;
   return (
     <html lang="en" className={`${instrumentSans.variable} ${urbanist.variable}`}>
       <body className="font-sans antialiased bg-[#f3f5f8] text-[#172b4d] selection:bg-[#dbeafe] selection:text-[#1d4ed8]">

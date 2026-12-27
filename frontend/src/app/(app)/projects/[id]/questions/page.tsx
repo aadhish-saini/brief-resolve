@@ -1,21 +1,8 @@
-import { RoutePlaceholder } from '@/components/ui/RoutePlaceholder';
+import { redirect } from 'next/navigation';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
-interface QuestionsPageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function QuestionsPage({ params }: QuestionsPageProps) {
+export default async function ProjectEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <RoutePlaceholder
-      eyebrow="Clarifications"
-      title="Clarification Questions"
-      description="Scaffold route for prioritizing blocking questions and generating expiring client reply links."
-      routePath={`/projects/${id}/questions`}
-      backLabel="Requirements Review"
-      backHref={`/projects/${id}/review`}
-      nextStepLabel="Final Project Brief"
-      nextStepHref={`/projects/${id}/brief`}
-    />
-  );
+  if (!uuidSchema.safeParse(id).success) redirect('/client/projects');
+  redirect(`/client/projects/${id}?tab=clarification`);
 }

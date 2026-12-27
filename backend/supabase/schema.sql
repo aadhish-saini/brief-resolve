@@ -359,6 +359,9 @@ create table if not exists public.messages (
   attachment_name text,
   attachment_mime text,
   attachment_size bigint,
+  client_msg_id text,
+  sent_at timestamptz not null default now(),
+  delivered_at timestamptz,
   read_at timestamptz,
   created_at timestamptz not null default now()
 );
@@ -367,6 +370,61 @@ alter table public.messages add column if not exists message_type text not null 
 alter table public.messages add column if not exists attachment_id uuid;
 alter table public.messages add column if not exists attachment_mime text;
 alter table public.messages add column if not exists attachment_size bigint;
+alter table public.messages add column if not exists client_msg_id text;
+alter table public.messages add column if not exists sent_at timestamptz not null default now();
+alter table public.messages add column if not exists delivered_at timestamptz;
+
+create unique index if not exists idx_messages_client_msg_id
+  on public.messages (conversation_id, sender_id, client_msg_id)
+  where client_msg_id is not null;
+
+-- Prevent tampering with message content/identity and enforce monotonic recipient-only receipts
+create or replace function public.protect_message_receipt_update()
+returns trigger
+language plpgsql
+as $$
+begin
+  if current_setting('role', true) <> 'service_role' then
+    if new.id is distinct from old.id
+      or new.conversation_id is distinct from old.conversation_id
+      or new.sender_id is distinct from old.sender_id
+      or new.body is distinct from old.body
+      or new.message_type is distinct from old.message_type
+      or new.attachment_id is distinct from old.attachment_id
+      or new.attachment_name is distinct from old.attachment_name
+      or new.attachment_mime is distinct from old.attachment_mime
+      or new.attachment_size is distinct from old.attachment_size
+      or new.client_msg_id is distinct from old.client_msg_id
+      or new.sent_at is distinct from old.sent_at
+      or new.created_at is distinct from old.created_at then
+      raise exception 'Only delivery and read receipt timestamps may be updated.';
+    end if;
+
+    if old.sender_id = auth.uid() then
+      raise exception 'Senders cannot acknowledge delivery or read receipts for their own messages.';
+    end if;
+
+    if old.delivered_at is not null then
+      new.delivered_at := old.delivered_at;
+    end if;
+
+    if old.read_at is not null then
+      new.read_at := old.read_at;
+    end if;
+
+    if new.read_at is not null and new.delivered_at is null then
+      new.delivered_at := new.read_at;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_message_receipt_update on public.messages;
+create trigger trg_protect_message_receipt_update
+  before update on public.messages
+  for each row execute procedure public.protect_message_receipt_update();
 
 -- Automatically update conversation timestamps on new messages
 create or replace function public.touch_conversation_on_message()
@@ -551,6 +609,11 @@ create index if not exists idx_projects_developer on public.projects (assigned_d
 create index if not exists idx_invitations_dev_status on public.project_invitations (developer_id, status);
 create index if not exists idx_invitations_client on public.project_invitations (client_id, created_at desc);
 create index if not exists idx_messages_conv_created on public.messages (conversation_id, created_at asc);
+create index if not exists idx_messages_conv_created_desc on public.messages (conversation_id, created_at desc, id desc);
+create index if not exists idx_messages_conv_undelivered on public.messages (conversation_id, sender_id) where delivered_at is null;
+create index if not exists idx_messages_conv_unread on public.messages (conversation_id, sender_id) where read_at is null;
+create index if not exists idx_conversations_client_last_msg on public.conversations (client_id, last_message_at desc);
+create index if not exists idx_conversations_dev_last_msg on public.conversations (developer_id, last_message_at desc);
 create index if not exists idx_notifications_user_read on public.notifications (user_id, read_at, created_at desc);
 create index if not exists idx_docs_project_cat on public.project_documents (project_id, file_category);
 create index if not exists idx_deliverables_project on public.deliverables (project_id, created_at desc);
@@ -559,6 +622,40 @@ create index if not exists idx_change_req_project on public.change_requests (pro
 -- ============================================================================
 -- 15. Authorization Helper Functions
 -- ============================================================================
+create or replace function public.is_authenticated_client()
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.user_id = auth.uid()
+      and p.role = 'client'
+  );
+$$;
+
+create or replace function public.is_project_collaborator(p_project_id uuid)
+returns boolean
+language sql
+security definer stable set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.developer_assignments da
+    where da.project_id = p_project_id
+      and da.developer_id = auth.uid()
+      and da.status = 'active'
+  )
+  or exists (
+    select 1
+    from public.project_invitations pi
+    where pi.project_id = p_project_id
+      and pi.developer_id = auth.uid()
+      and pi.status in ('pending', 'accepted')
+  );
+$$;
+
 create or replace function public.can_access_project(p_project_id uuid)
 returns boolean
 language sql
@@ -601,6 +698,72 @@ as $$
       and (c.client_id = auth.uid() or c.developer_id = auth.uid())
   );
 $$;
+
+create or replace function public.get_conversation_summaries()
+returns table (
+  conversation_id uuid,
+  last_message_id uuid,
+  last_message_sender_id uuid,
+  last_message_body text,
+  last_message_type text,
+  last_message_attachment_name text,
+  last_message_created_at timestamptz,
+  last_message_sent_at timestamptz,
+  last_message_delivered_at timestamptz,
+  last_message_read_at timestamptz,
+  last_message_client_msg_id text,
+  unread_count bigint,
+  undelivered_count bigint
+)
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+  select
+    c.id as conversation_id,
+    lm.id as last_message_id,
+    lm.sender_id as last_message_sender_id,
+    lm.body as last_message_body,
+    lm.message_type as last_message_type,
+    lm.attachment_name as last_message_attachment_name,
+    lm.created_at as last_message_created_at,
+    lm.sent_at as last_message_sent_at,
+    lm.delivered_at as last_message_delivered_at,
+    lm.read_at as last_message_read_at,
+    lm.client_msg_id as last_message_client_msg_id,
+    coalesce(stats.unread_count, 0) as unread_count,
+    coalesce(stats.undelivered_count, 0) as undelivered_count
+  from public.conversations c
+  left join lateral (
+    select
+      m.id,
+      m.sender_id,
+      m.body,
+      m.message_type,
+      m.attachment_name,
+      m.created_at,
+      m.sent_at,
+      m.delivered_at,
+      m.read_at,
+      m.client_msg_id
+    from public.messages m
+    where m.conversation_id = c.id
+    order by m.created_at desc, m.id desc
+    limit 1
+  ) lm on true
+  left join lateral (
+    select
+      count(*) filter (where m.sender_id is distinct from auth.uid() and m.read_at is null) as unread_count,
+      count(*) filter (where m.sender_id is distinct from auth.uid() and m.delivered_at is null) as undelivered_count
+    from public.messages m
+    where m.conversation_id = c.id
+  ) stats on true
+  where c.client_id = auth.uid() or c.developer_id = auth.uid()
+  order by c.last_message_at desc;
+$$;
+
+grant execute on function public.get_conversation_summaries() to authenticated;
 
 -- ============================================================================
 -- 16. Row Level Security (RLS)
@@ -654,22 +817,30 @@ create policy "profiles_update_self" on public.profiles
 
 drop policy if exists "projects_select_authorized" on public.projects;
 create policy "projects_select_authorized" on public.projects
-  for select using (public.can_access_project(id));
+  for select to authenticated
+  using (
+    client_id = auth.uid()
+    or assigned_developer_id = auth.uid()
+    or public.is_project_collaborator(id)
+  );
 
 drop policy if exists "projects_insert_client" on public.projects;
 create policy "projects_insert_client" on public.projects
-  for insert with check (
+  for insert to authenticated
+  with check (
     client_id = auth.uid()
-    and exists (select 1 from public.profiles where user_id = auth.uid() and role = 'client')
+    and public.is_authenticated_client()
   );
 
 drop policy if exists "projects_update_client_owner" on public.projects;
 create policy "projects_update_client_owner" on public.projects
-  for update using (client_id = auth.uid()) with check (client_id = auth.uid());
+  for update to authenticated
+  using (client_id = auth.uid()) with check (client_id = auth.uid());
 
 drop policy if exists "projects_delete_client_owner" on public.projects;
 create policy "projects_delete_client_owner" on public.projects
-  for delete using (client_id = auth.uid());
+  for delete to authenticated
+  using (client_id = auth.uid());
 
 drop policy if exists "project_inputs_access" on public.project_inputs;
 create policy "project_inputs_access" on public.project_inputs
@@ -748,12 +919,23 @@ create policy "messages_access" on public.messages
 
 drop policy if exists "messages_insert" on public.messages;
 create policy "messages_insert" on public.messages
-  for insert with check (sender_id = auth.uid() and public.can_access_conversation(conversation_id));
+  for insert with check (
+    sender_id = auth.uid()
+    and public.can_access_conversation(conversation_id)
+    and delivered_at is null
+    and read_at is null
+  );
 
 drop policy if exists "messages_update_read" on public.messages;
 create policy "messages_update_read" on public.messages
-  for update using (public.can_access_conversation(conversation_id))
-  with check (public.can_access_conversation(conversation_id));
+  for update using (
+    public.can_access_conversation(conversation_id)
+    and sender_id is distinct from auth.uid()
+  )
+  with check (
+    public.can_access_conversation(conversation_id)
+    and sender_id is distinct from auth.uid()
+  );
 
 drop policy if exists "notifications_self" on public.notifications;
 create policy "notifications_self" on public.notifications
@@ -843,8 +1025,25 @@ create policy "project_invitations_update_parties" on public.project_invitations
 -- ============================================================================
 -- 17. Enable Supabase Realtime for Messages & Notifications
 -- ============================================================================
+alter table public.messages replica identity full;
+alter table public.project_invitations replica identity full;
+alter table public.projects replica identity full;
+alter table public.notifications replica identity full;
+
 do $$ begin
   alter publication supabase_realtime add table public.messages;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.conversations;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.project_invitations;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+
+do $$ begin
+  alter publication supabase_realtime add table public.projects;
 exception when duplicate_object then null; when undefined_object then null; end $$;
 
 do $$ begin

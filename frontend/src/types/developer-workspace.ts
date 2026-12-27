@@ -52,9 +52,14 @@ export interface DevPacketSummary {
 export interface DevProject {
   id: string;
   title: string;
+  clientId?: string | null;
   clientName: string;
   clientEmail: string;
   clientInitials: string;
+  clientAvatarUrl?: string | null;
+  category?: string;
+  conversationId?: string | null;
+  rawStatus?: string;
   description: string;
   status: DevProjectStatus;
   startDate: string;
@@ -84,20 +89,36 @@ export interface DevProjectRequest {
 
 export interface DevChatMessage {
   id: string;
+  clientMessageId?: string | null;
+  senderId?: string | null;
   sender: 'client' | 'developer';
+  isMine?: boolean;
   text: string;
   timestamp: string;
+  createdAt?: string;
+  sentAt?: string | null;
+  deliveredAt?: string | null;
+  readAt?: string | null;
   attachmentName?: string;
+  localStatus?: 'sending' | 'failed';
+  errorMessage?: string;
 }
 
 export interface DevConversation {
   id: string;
   clientName: string;
   clientInitials: string;
+  clientAvatarUrl?: string | null;
   projectId: string | null;
   projectName: string | null;
   unreadCount: number;
+  undeliveredCount?: number;
+  lastMessagePreview?: string;
   lastTimestamp: string;
+  lastTimestampIso?: string;
+  messagesLoaded?: boolean;
+  hasMore?: boolean;
+  oldestCursor?: string | null;
   messages: DevChatMessage[];
 }
 

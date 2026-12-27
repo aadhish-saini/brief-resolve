@@ -47,6 +47,17 @@ export async function GET(request: NextRequest) {
   const providerError = searchParams.get('error');
   const providerErrorDesc = searchParams.get('error_description');
   if (providerError) {
+    // Recovery link error -> show clear error on /reset-password rather than losing context
+    if (safeNext === '/reset-password') {
+      const resetErrUrl = new URL('/reset-password', origin);
+      resetErrUrl.searchParams.set('mode', 'recovery');
+      resetErrUrl.searchParams.set('error', providerError);
+      if (providerErrorDesc) {
+        resetErrUrl.searchParams.set('error_description', providerErrorDesc);
+      }
+      return redirectAndClearOAuthCookies(resetErrUrl);
+    }
+
     const message =
       providerError === 'access_denied'
         ? 'Authentication was cancelled. You can try again anytime.'
@@ -58,6 +69,16 @@ export async function GET(request: NextRequest) {
   }
 
   if (!code) {
+    if (safeNext === '/reset-password') {
+      const resetErrUrl = new URL('/reset-password', origin);
+      resetErrUrl.searchParams.set('mode', 'recovery');
+      resetErrUrl.searchParams.set('error', 'missing_code');
+      resetErrUrl.searchParams.set(
+        'error_description',
+        'This password reset link is incomplete or expired. Please request a new reset link.'
+      );
+      return redirectAndClearOAuthCookies(resetErrUrl);
+    }
     const redirectUrl = new URL('/', origin);
     redirectUrl.searchParams.set('auth', 'login');
     redirectUrl.searchParams.set('auth_error', 'Missing authorization code from OAuth provider.');
@@ -69,6 +90,16 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (error) {
+      if (safeNext === '/reset-password') {
+        const resetErrUrl = new URL('/reset-password', origin);
+        resetErrUrl.searchParams.set('mode', 'recovery');
+        resetErrUrl.searchParams.set('error', 'invalid_token');
+        resetErrUrl.searchParams.set(
+          'error_description',
+          error.message || 'This password reset link is invalid or has expired.'
+        );
+        return redirectAndClearOAuthCookies(resetErrUrl);
+      }
       const redirectUrl = new URL('/', origin);
       redirectUrl.searchParams.set('auth', 'login');
       redirectUrl.searchParams.set(
@@ -78,9 +109,11 @@ export async function GET(request: NextRequest) {
       return redirectAndClearOAuthCookies(redirectUrl);
     }
 
-    // Password recovery flow routes directly to /reset-password
+    // Password recovery flow routes directly to /reset-password?mode=recovery
     if (safeNext === '/reset-password') {
-      return redirectAndClearOAuthCookies(new URL('/reset-password', origin));
+      return redirectAndClearOAuthCookies(
+        new URL('/reset-password?mode=recovery', origin)
+      );
     }
 
     const {

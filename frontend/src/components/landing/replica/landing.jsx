@@ -28,7 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import FeaturesStory from './features-story.jsx';
-import TeamFooter from './team-footer.jsx';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 import { Brand } from './replica-ui.jsx';
 
 const ease = [0.22, 1, 0.36, 1];
@@ -381,7 +381,7 @@ export default function Landing() {
             </Reveal>
           </section>
         </main>
-        <TeamFooter variant="landing" />
+        <SiteFooter />
       </div>
     </MotionConfig>
   );

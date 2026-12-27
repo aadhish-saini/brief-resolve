@@ -27,6 +27,7 @@ import {
   useDeveloperWorkspace,
 } from '@/hooks/useDeveloperWorkspace';
 import { DeleteAccountModal } from '@/components/auth/DeleteAccountModal';
+import { NotificationToastStack } from '@/components/notifications/NotificationToastStack';
 import { signOutUser } from '@/lib/supabase/auth-service';
 import '@/styles/developers-page.css';
 
@@ -38,6 +39,8 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
     requests,
     conversations,
     notifications,
+    toasts,
+    dismissToast,
     searchQuery,
     setSearchQuery,
     markAllNotificationsRead,
@@ -274,13 +277,13 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Right Column: Identical Top Navbar + Main Content */}
         <div className="flex-1 h-full min-h-0 min-w-0 flex flex-col gap-2.5 xl:gap-[14px] overflow-hidden">
-          <header className="shrink-0 relative z-30 dev-box h-[58px] xl:h-[68px] px-3 sm:px-[20px] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
+          <header className="shrink-0 relative z-30 dev-box h-[58px] xl:h-[68px] px-2 sm:px-[20px] flex items-center justify-between gap-1.5 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-3 flex-1 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open navigation"
-                className="lg:hidden dev-btn w-9 h-9 grid place-items-center shrink-0"
+                className="lg:hidden dev-btn w-8 h-8 sm:w-9 sm:h-9 grid place-items-center shrink-0"
               >
                 <Menu className="w-5 h-5 text-[#152238]" />
               </button>
@@ -348,11 +351,13 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
                 >
                   <Bell className="w-[19px] h-[19px] text-[#152238]" strokeWidth={1.8} />
                   {unreadNotifs > 0 && (
-                    <span className="absolute right-[4px] top-[3px] w-[9px] h-[9px] rounded-full bg-[#f0282d]" />
+                    <span className="absolute right-[1px] top-[1px] min-w-[16px] h-[16px] px-1 rounded-full bg-[#f0282d] text-white text-[10px] font-semibold grid place-items-center leading-none">
+                      {unreadNotifs > 9 ? '9+' : unreadNotifs}
+                    </span>
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-1.5rem)] dev-dropdown overflow-hidden z-50">
+                  <div className="fixed left-2 right-2 top-[70px] sm:top-auto sm:left-auto sm:absolute sm:right-0 sm:mt-3 sm:w-80 dev-dropdown overflow-hidden z-50">
                     <div className="px-4 py-2.5 border-b border-[#dbe8f6] flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#101828]">
                         Notifications
@@ -368,25 +373,35 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
                       )}
                     </div>
                     <div className="divide-y divide-[#dbe8f6] max-h-[280px] overflow-y-auto dev-scroll">
-                      {notifications.map((n) => (
-                        <Link
-                          key={n.id}
-                          href={n.href}
-                          onClick={() => {
-                            markNotificationRead(n.id);
-                            setNotifOpen(false);
-                          }}
-                          className="block px-4 py-2.5 hover:bg-[#e1eefe]/50"
-                        >
-                          <p className="text-[12.5px] font-semibold text-[#101828] flex items-center gap-1.5">
-                            {n.unread && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#f0282d]" />
-                            )}
-                            {n.title}
-                          </p>
-                          <p className="text-[12px] text-[#344054] mt-0.5">{n.description}</p>
-                        </Link>
-                      ))}
+                      {notifications.length === 0 ? (
+                        <p className="px-4 py-6 text-center text-[12.5px] text-[#667085]">
+                          No notifications yet.
+                        </p>
+                      ) : (
+                        notifications.map((n) => (
+                          <Link
+                            key={n.id}
+                            href={n.href}
+                            onClick={() => {
+                              void markNotificationRead(n.id);
+                              setNotifOpen(false);
+                            }}
+                            className={`block px-4 py-2.5 hover:bg-[#e1eefe]/50 ${
+                              n.unread ? 'bg-[#eef6fe]/65' : ''
+                            }`}
+                          >
+                            <p className="text-[12.5px] font-semibold text-[#101828] flex items-center gap-1.5">
+                              {n.unread && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#f0282d] shrink-0" />
+                              )}
+                              <span className="truncate">{n.title}</span>
+                            </p>
+                            <p className="text-[12px] text-[#344054] mt-0.5 line-clamp-2">
+                              {n.description}
+                            </p>
+                          </Link>
+                        ))
+                      )}
                     </div>
                   </div>
                 )}
@@ -497,6 +512,11 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
           <main className="flex-1 min-h-0 min-w-0 overflow-hidden">{children}</main>
         </div>
       </div>
+      <NotificationToastStack
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onRead={(id) => void markNotificationRead(id)}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
+  AlertCircle,
   ArrowLeft,
   Bookmark,
   Briefcase,
@@ -34,8 +35,10 @@ import {
 } from '@/data/developer-profiles';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
+import { SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 const SAVED_KEY = 'briefresolve_saved_developers_v1';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function DeveloperProfilePage() {
   const params = useParams<{ developerId: string }>();
@@ -43,7 +46,9 @@ export default function DeveloperProfilePage() {
   const searchParams = useSearchParams();
   const developerId = params.developerId;
   const { projects } = useClientWorkspace();
-  const shareableProjects = projects.filter(project => project.aiWorkflow?.report && !project.assignedDeveloperId);
+  const shareableProjects = projects.filter(project =>
+    UUID_REGEX.test(project.id) && project.aiWorkflow?.report && !project.assignedDeveloperId
+  );
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<FullDeveloperProfile | null>(null);
@@ -53,10 +58,12 @@ export default function DeveloperProfilePage() {
 
   // Invite modal state (creates a pending invitation; never auto-assigns without acceptance)
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteProjectId, setInviteProjectId] = useState(projects[0]?.id ?? '');
+  const [inviteProjectId, setInviteProjectId] = useState('');
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviteSending, setInviteSending] = useState(false);
-  const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
+  const [inviteFeedback, setInviteFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+    null
+  );
 
   // Detailed Portfolio modal + screenshot gallery carousel
   const [activeProject, setActiveProject] = useState<PortfolioProjectItem | null>(null);
@@ -326,14 +333,17 @@ export default function DeveloperProfilePage() {
     setInviteFeedback(null);
 
     try {
-      const response = await fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: inviteProjectId, developerId: profile.id, message: inviteMessage.trim() }) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Could not send the invitation.');
-      setInviteFeedback('Brief sent. Kickoff review opens when the developer accepts.');
+      const response = await fetch('/api/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: inviteProjectId, developerId: profile.id, message: inviteMessage.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not send the invitation.');
+      setInviteFeedback({ tone: 'ok', text: 'Brief sent. Kickoff review opens when the developer accepts.' });
       setInviteMessage('');
     } catch (error) {
-      setInviteFeedback(error instanceof Error ? error.message : 'Could not send the invitation.');
+      setInviteFeedback({ tone: 'err', text: error instanceof Error ? error.message : 'Could not send the invitation.' });
     } finally {
       setInviteSending(false);
     }
@@ -382,10 +392,33 @@ export default function DeveloperProfilePage() {
 
   if (loading) {
     return (
-      <div className="h-full dev-box grid place-items-center p-10">
-        <div className="flex items-center gap-2 text-[14px] text-[#475467]">
-          <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
-          Loading developer profile...
+      <div
+        role="status"
+        aria-label="Loading developer profile"
+        className="h-full min-h-0 overflow-hidden flex flex-col gap-4 max-w-[1220px] mx-auto w-full"
+      >
+        <SkeletonBlock className="h-4 w-36 bg-[#e8f1fb]" />
+        <div className="dev-box p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row items-start gap-4">
+            <SkeletonBlock className="w-20 h-20 sm:w-24 sm:h-24 rounded-full shrink-0" />
+            <div className="flex-1 space-y-2.5 w-full max-w-md pt-1">
+              <SkeletonBlock className="h-7 w-2/3" />
+              <SkeletonBlock className="h-4 w-1/2 bg-[#e8f1fb]" />
+              <SkeletonBlock className="h-3.5 w-3/4 bg-[#e8f1fb]" />
+            </div>
+          </div>
+          <div className="pt-4 border-t border-[#dbe8f6] space-y-2">
+            <SkeletonBlock className="h-3.5 w-full bg-[#e8f1fb]" />
+            <SkeletonBlock className="h-3.5 w-5/6 bg-[#e8f1fb]" />
+          </div>
+        </div>
+        <div className="dev-box p-6 space-y-3">
+          <SkeletonBlock className="h-5 w-48" />
+          <div className="flex flex-wrap gap-2">
+            <SkeletonBlock className="h-7 w-24 rounded-full bg-[#e1eefe]" />
+            <SkeletonBlock className="h-7 w-20 rounded-full bg-[#e1eefe]" />
+            <SkeletonBlock className="h-7 w-28 rounded-full bg-[#e1eefe]" />
+          </div>
         </div>
       </div>
     );
@@ -440,7 +473,7 @@ export default function DeveloperProfilePage() {
         </div>
 
         {/* PROFILE HEADER CARD */}
-        <section className="dev-box p-5 sm:p-6 xl:p-7 flex flex-col gap-5">
+        <section className="dev-box p-4 sm:p-6 xl:p-7 flex flex-col gap-5">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
             <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
               <div className="relative shrink-0">
@@ -915,25 +948,24 @@ export default function DeveloperProfilePage() {
 
             <form onSubmit={handleSendInvitation} className="flex flex-col gap-3.5">
               <div>
-                <label className="block text-[12.5px] font-medium text-[#172B4D] mb-1">
-                  Select Project
+                <label htmlFor="invite-project" className="block text-[12.5px] font-medium text-[#172B4D] mb-1">
+                  Select project
                 </label>
                 <select
+                  id="invite-project"
                   value={inviteProjectId}
                   onChange={(e) => setInviteProjectId(e.target.value)}
                   className="w-full dev-select"
+                  disabled={shareableProjects.length === 0}
                   required
                 >
-                  {shareableProjects.length === 0 ? (
-                    <option value="">Finalize a brief to invite a developer</option>
-                  ) : (
-                    shareableProjects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))
-                  )}
+                  {shareableProjects.length ? shareableProjects.map(project => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  )) : <option value="">No shareable briefs</option>}
                 </select>
+                {!shareableProjects.length && (
+                  <p className="mt-2 text-sm text-slate-600">Finalize a brief in My Projects before sending an invitation.</p>
+                )}
               </div>
 
               <div>
@@ -942,6 +974,7 @@ export default function DeveloperProfilePage() {
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={500}
                   value={inviteMessage}
                   onChange={(e) => setInviteMessage(e.target.value)}
                   placeholder="Share project scope highlights, target timeline, and why they're a good fit..."
@@ -950,9 +983,20 @@ export default function DeveloperProfilePage() {
               </div>
 
               {inviteFeedback && (
-                <p className="rounded-[10px] bg-[#e6f9ed] border border-[#22C55E]/40 px-3 py-2 text-[12.5px] text-[#15803d] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{inviteFeedback}</span>
+                <p
+                  role={inviteFeedback.tone === 'err' ? 'alert' : 'status'}
+                  className={`rounded-[10px] border px-3 py-2 text-[12.5px] flex items-center gap-2 ${
+                    inviteFeedback.tone === 'ok'
+                      ? 'bg-[#e6f9ed] border-[#22C55E]/40 text-[#15803d]'
+                      : 'bg-[#fdf0f2] border-[#f5c2c7] text-[#b42318]'
+                  }`}
+                >
+                  {inviteFeedback.tone === 'ok' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{inviteFeedback.text}</span>
                 </p>
               )}
 
@@ -966,7 +1010,11 @@ export default function DeveloperProfilePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={inviteSending || projects.length === 0}
+                  disabled={
+                    inviteSending ||
+                    shareableProjects.length === 0 ||
+                    !inviteProjectId
+                  }
                   className="dev-btn dev-blue h-9 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
                   {inviteSending ? (

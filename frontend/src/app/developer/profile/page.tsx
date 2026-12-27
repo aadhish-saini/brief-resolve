@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 import type {
   DevEditableProfile,
   DevPortfolioEntry,
@@ -71,25 +72,29 @@ export default function DeveloperProfilePage() {
   }
 
   async function handleSave() {
+    if (saving) return;
     setSaving(true);
-    const updated: DevEditableProfile = {
-      ...draft,
-      technicalSkills: {
-        languages: csvToArr(langText),
-        frameworks: csvToArr(fwText),
-        databases: csvToArr(dbText),
-        tools: csvToArr(toolText),
-      },
-      professionalSkills: csvToArr(proSkillsText),
-      certifications: csvToArr(certText),
-      workTypes: csvToArr(workTypesText),
-    };
-    const res = await updateProfile(updated);
-    setSaving(false);
-    setEditing(false);
-    setToast(res.note);
-    router.refresh();
-    window.setTimeout(() => setToast(null), 3200);
+    try {
+      const updated: DevEditableProfile = {
+        ...draft,
+        technicalSkills: {
+          languages: csvToArr(langText),
+          frameworks: csvToArr(fwText),
+          databases: csvToArr(dbText),
+          tools: csvToArr(toolText),
+        },
+        professionalSkills: csvToArr(proSkillsText),
+        certifications: csvToArr(certText),
+        workTypes: csvToArr(workTypesText),
+      };
+      const res = await updateProfile(updated);
+      setEditing(false);
+      setToast(res.note);
+      router.refresh();
+      window.setTimeout(() => setToast(null), 3200);
+    } finally {
+      setSaving(false);
+    }
   }
 
   function addExperience() {
@@ -165,10 +170,10 @@ export default function DeveloperProfilePage() {
                 type="button"
                 disabled={saving}
                 onClick={handleSave}
-                className="dev-btn dev-blue h-[38px] px-4 text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
+                className="dev-btn dev-blue h-[38px] px-4 text-[13px] font-medium inline-flex items-center justify-center gap-1.5 min-w-[136px] disabled:opacity-65"
               >
-                <Save className="w-4 h-4" />
-                {saving ? 'Saving...' : 'Save Changes'}
+                {saving ? <ButtonSpinner className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </>
           ) : (

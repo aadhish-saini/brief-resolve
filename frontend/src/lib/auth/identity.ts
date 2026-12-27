@@ -9,6 +9,7 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
   user: WorkspaceUser | null;
   signedIn: boolean;
   unavailable: boolean;
+  setupIssue?: 'migration_required' | 'connection';
 }> {
   if (!usesClerk()) {
     const { data, error } = await supabase.auth.getUser();
@@ -21,5 +22,10 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
 
   const { data: profileId, error } = await supabase.rpc('briefresolve_actor_id');
   const user = typeof profileId === 'string' ? { id: profileId, app_metadata: {}, user_metadata: {} } : null;
-  return { user, signedIn: true, unavailable: Boolean(error) };
+  return {
+    user,
+    signedIn: true,
+    unavailable: Boolean(error),
+    setupIssue: error?.code === 'PGRST202' ? 'migration_required' : error ? 'connection' : undefined,
+  };
 }
