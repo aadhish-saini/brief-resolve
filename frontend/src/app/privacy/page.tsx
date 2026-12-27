@@ -313,6 +313,28 @@ const SECTIONS: LegalSection[] = [
       </div>
     ),
   },
+  {
+    id: 'api-keys-and-clerk',
+    number: '17',
+    title: 'API Keys, Scope Revisions, and Optional Clerk Sign-In',
+    content: (
+      <div className="space-y-3">
+        <p>
+          <strong>BriefResolve API Keys:</strong> When you create an integration key under{' '}
+          <Link href="/client/integrations" className="text-[#2563eb] font-semibold hover:underline">
+            BriefResolve API
+          </Link>
+          , the full token is shown only once and stored solely as a cryptographic SHA-256 hash. Revoking a key immediately prevents further API access.
+        </p>
+        <p>
+          <strong>Scope Revisions &amp; Kickoff Decisions:</strong> Revisions to project source requests and requirement-level developer kickoff blockers are stored with the project record so both participants can review the agreed scope history.
+        </p>
+        <p>
+          <strong>Optional Clerk Authentication:</strong> Deployments configured with Clerk use Clerk to verify sign-in sessions and primary email addresses, linked securely to your BriefResolve profile UUID in Supabase. Account deletion removes linked authentication records and workspace profile data according to the same retention policy described above.
+        </p>
+      </div>
+    ),
+  },
 ];
 
 export default function PrivacyPage() {
@@ -320,7 +342,7 @@ export default function PrivacyPage() {
     <LegalPageLayout
       title="Privacy Policy"
       description="This policy describes what information BriefResolve actually collects, stores, and shares across authentication, projects, real-time messaging, and optional AI brief clarification."
-      lastUpdated="December 26, 2026"
+      lastUpdated="December 27, 2026"
       activeDoc="privacy"
       sections={SECTIONS}
     />

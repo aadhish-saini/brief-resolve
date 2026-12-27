@@ -1,5 +1,7 @@
 'use client';
 
+import { usesClerk } from '@/lib/auth/provider';
+
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -242,11 +244,11 @@ export default function DeveloperSettingsPage() {
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <Link
-                  href="/reset-password?mode=change"
+                  href={usesClerk() ? '/account' : '/reset-password?mode=change'}
                   className="w-full sm:w-auto min-h-[40px] px-4 dev-btn dev-soft text-[13px] font-medium inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>Change Password</span>
+                  <span>{usesClerk() ? 'Manage sign-in' : 'Reset password'}</span>
                 </Link>
                 <button
                   type="button"

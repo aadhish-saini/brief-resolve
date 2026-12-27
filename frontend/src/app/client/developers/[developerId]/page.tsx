@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,7 +34,7 @@ import {
   type WorkHistoryEntry,
 } from '@/data/developer-profiles';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import { SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 const SAVED_KEY = 'briefresolve_saved_developers_v1';
@@ -48,8 +48,10 @@ interface RemoteProjectOption {
 export default function DeveloperProfilePage() {
   const params = useParams<{ developerId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const developerId = params.developerId;
   const { projects } = useClientWorkspace();
+  const preselectedProjectId = searchParams.get('project') || '';
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<FullDeveloperProfile | null>(null);
@@ -100,6 +102,12 @@ export default function DeveloperProfilePage() {
   useEffect(() => {
     void fetchRemoteProjects();
   }, []);
+
+  useEffect(() => {
+    if (preselectedProjectId && UUID_REGEX.test(preselectedProjectId) && !inviteProjectId) {
+      setInviteProjectId(preselectedProjectId);
+    }
+  }, [preselectedProjectId, inviteProjectId]);
 
   const isLiveMode = isSupabaseConfigured() && Boolean(profile) && !profile?.isPreviewData;
   const localOnlyProjects = projects.filter((p) => !UUID_REGEX.test(p.id));
@@ -316,7 +324,7 @@ export default function DeveloperProfilePage() {
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user) return;
         const { data } = await supabase
           .from('saved_developers')
@@ -355,7 +363,7 @@ export default function DeveloperProfilePage() {
       const supabase = createSupabaseBrowserClient();
       const {
         data: { user },
-      } = await supabase.auth.getUser();
+      } = await getBrowserWorkspaceUser(supabase);
       if (!user) return;
       if (next) {
         await supabase

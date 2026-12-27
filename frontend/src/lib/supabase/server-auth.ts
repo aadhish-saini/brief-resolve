@@ -1,5 +1,8 @@
 import { redirect } from 'next/navigation';
+import { auth } from '@clerk/nextjs/server';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { readWorkspaceIdentity } from '@/lib/auth/identity';
+import { usesClerk } from '@/lib/auth/provider';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from './admin';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
@@ -25,16 +28,15 @@ export async function requireRole(
   expectedRole: UserRole
 ): Promise<VerifiedSessionUser | null> {
   if (!isSupabaseConfigured()) {
+    if (usesClerk()) redirect((await auth()).userId ? '/auth/select-role' : '/login');
     return null;
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { user, signedIn } = await readWorkspaceIdentity(supabase);
 
-  if (error || !user) {
+  if (!user) {
+    if (usesClerk()) redirect(signedIn ? '/auth/select-role' : '/login');
     redirect('/?auth=login&auth_error=Please+sign+in+to+access+your+workspace.');
   }
 

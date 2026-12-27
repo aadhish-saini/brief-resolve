@@ -1,19 +1,21 @@
 import type { Metadata } from 'next';
-import { Instrument_Sans, Urbanist } from 'next/font/google';
+import { ClerkProvider } from '@clerk/nextjs';
+import localFont from 'next/font/local';
 import './globals.css';
 import { ConnectionStatusBanner } from '@/components/ui/ConnectionStatusBanner';
+import { usesClerk } from '@/lib/auth/provider';
 import { TopProgressBar } from '@/components/ui/TopProgressBar';
 
-const instrumentSans = Instrument_Sans({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
+const instrumentSans = localFont({
+  src: '../../public/fonts/instrument-sans.woff2',
+  weight: '400 700',
   variable: '--font-display',
   display: 'swap',
 });
 
-const urbanist = Urbanist({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const urbanist = localFont({
+  src: '../../public/fonts/urbanist.woff2',
+  weight: '400 700',
   variable: '--font-sans',
   display: 'swap',
 });
@@ -34,12 +36,11 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const content = <><TopProgressBar />{children}<ConnectionStatusBanner /></>;
   return (
     <html lang="en" className={`${instrumentSans.variable} ${urbanist.variable}`}>
       <body className="font-sans antialiased bg-[#f3f5f8] text-[#172b4d] selection:bg-[#dbeafe] selection:text-[#1d4ed8]">
-        <TopProgressBar />
-        {children}
-        <ConnectionStatusBanner />
+        {usesClerk() ? <ClerkProvider signInUrl="/login" signUpUrl="/register" afterSignOutUrl="/">{content}</ClerkProvider> : content}
       </body>
     </html>
   );

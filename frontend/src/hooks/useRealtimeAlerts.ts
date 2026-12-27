@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   isNotificationAllowedForRole,
   playNotificationSound,
@@ -114,7 +114,7 @@ export function useClientRealtimeAlerts() {
     let active = true;
     const supabase = createSupabaseBrowserClient();
 
-    supabase.auth.getUser().then(({ data }) => {
+    getBrowserWorkspaceUser(supabase).then(({ data }) => {
       if (!active || !data.user) return;
       setUserId(data.user.id);
     });

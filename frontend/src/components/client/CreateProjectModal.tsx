@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LoaderCircle, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
@@ -19,6 +19,7 @@ export function CreateProjectModal() {
   const [checkingAi, setCheckingAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const creation = useRef<{ input: string; key: string } | null>(null);
 
   useEffect(() => {
     if (!isCreateModalOpen) return;
@@ -58,14 +59,12 @@ export function CreateProjectModal() {
     setBusy(true);
     setError(null);
     try {
+      const input = JSON.stringify({ title: title.trim(), source: source.trim(), mode: method });
+      if (creation.current?.input !== input) creation.current = { input, key: crypto.randomUUID() };
       const res = await fetch('/api/ai/clarify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: title.trim(),
-          source: source.trim(),
-          mode: method,
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': creation.current.key },
+        body: input,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.project) {
@@ -84,6 +83,7 @@ export function CreateProjectModal() {
       });
 
       addAiProject(clientProject);
+      creation.current = null;
       setTitle('');
       setSource('');
       setError(null);

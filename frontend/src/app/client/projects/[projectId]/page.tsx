@@ -12,13 +12,17 @@ import { AIClarificationTab } from '@/components/client/workspace/AIClarificatio
 import { ProjectPacketTab } from '@/components/client/workspace/ProjectPacketTab';
 import { ProjectActivityTab } from '@/components/client/workspace/ProjectActivityTab';
 import { ChangeRequestsTab } from '@/components/client/workspace/ChangeRequestsTab';
+import { ScopeRevisionPanel } from '@/components/client/workspace/ScopeRevisionPanel';
+import { KickoffReviewPanel } from '@/components/layout/KickoffReviewPanel';
 
-type WorkspaceTab = 'input' | 'clarification' | 'packet' | 'activity' | 'changes';
+type WorkspaceTab = 'input' | 'clarification' | 'packet' | 'scope' | 'kickoff' | 'activity' | 'changes';
 
 const WORKSPACE_TABS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: 'input', label: 'Input Workspace' },
   { id: 'clarification', label: 'AI Clarification' },
   { id: 'packet', label: 'Project Packet' },
+  { id: 'scope', label: 'Scope Tracker' },
+  { id: 'kickoff', label: 'Kickoff Review' },
   { id: 'activity', label: 'Activity' },
   { id: 'changes', label: 'Change Requests' },
 ];
@@ -38,16 +42,26 @@ export default function ClientProjectWorkspacePage() {
 
   const [remoteLoading, setRemoteLoading] = useState(false);
   const [remoteAttemptedId, setRemoteAttemptedId] = useState<string | null>(null);
+  const [remoteError, setRemoteError] = useState('');
+  const [refresh, setRefresh] = useState(0);
 
-  // Resume Supabase-persisted AI clarification projects on refresh or direct link
   useEffect(() => {
-    if (!isHydrated || project || remoteAttemptedId === projectId) return;
+    if (!isHydrated) return;
+    if (!/^[0-9a-f-]{36}$/i.test(projectId)) {
+      setRemoteAttemptedId(projectId);
+      return;
+    }
     let cancelled = false;
     setRemoteLoading(true);
-    setRemoteAttemptedId(projectId);
+    setRemoteError('');
 
     fetch(`/api/ai/clarify/${encodeURIComponent(projectId)}`, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async res => {
+        if (res.status === 404) return null;
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load this project.');
+        return data;
+      })
       .then((data) => {
         if (cancelled || !data?.ok || !data?.project) return;
         const mapped = mapAiApiProjectToClientProject(data.project as AiClarifyApiProject, {
@@ -57,17 +71,15 @@ export default function ClientProjectWorkspacePage() {
         });
         addAiProject(mapped);
       })
-      .catch(() => {
-        // Leave not-found state if unreachable or unowned
-      })
+      .catch(error => { if (!cancelled) setRemoteError(error.message); })
       .finally(() => {
-        if (!cancelled) setRemoteLoading(false);
+        if (!cancelled) { setRemoteLoading(false); setRemoteAttemptedId(projectId); }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isHydrated, project, projectId, remoteAttemptedId, user.fullName, addAiProject]);
+  }, [isHydrated, projectId, user.fullName, addAiProject, refresh]);
 
   // Default to the right tab for the active project (clarification when AI workflow is active)
   const defaultTab: WorkspaceTab = validTabParam
@@ -111,10 +123,11 @@ export default function ClientProjectWorkspacePage() {
   if (!project) {
     return (
       <div className="br-dash-panel p-10 text-center">
-        <h1 className="text-[20px] font-semibold text-[#171d22]">Project not found</h1>
+        <h1 className="text-[20px] font-semibold text-[#171d22]">{remoteError ? 'Project unavailable' : 'Project not found'}</h1>
         <p className="mt-2 text-[14px] text-[#4b5a66]">
-          This project could not be found in your workspace.
+          {remoteError || 'This project could not be found in your workspace.'}
         </p>
+        {remoteError && <button type="button" onClick={() => setRefresh(value => value + 1)} className="mt-4 block w-full font-semibold text-blue-700 underline">Retry</button>}
         <Link
           href="/client/projects"
           className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 br-dash-primary-btn text-[13px] font-medium"
@@ -157,7 +170,7 @@ export default function ClientProjectWorkspacePage() {
           aria-label="Project workspace tabs"
           className="flex items-center gap-1 overflow-x-auto br-dash-scroll border-t border-[#c3dceb]"
         >
-          {WORKSPACE_TABS.map((tab) => {
+          {WORKSPACE_TABS.filter(tab => tab.id !== 'scope' || project.aiWorkflow).map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -186,6 +199,7 @@ export default function ClientProjectWorkspacePage() {
           <InputWorkspaceTab
             project={project}
             onGoToClarification={() => selectTab('clarification')}
+            onReviseScope={() => selectTab('scope')}
           />
         )}
         {activeTab === 'clarification' && (
@@ -194,7 +208,12 @@ export default function ClientProjectWorkspacePage() {
             onGoToPacket={() => selectTab('packet')}
           />
         )}
-        {activeTab === 'packet' && <ProjectPacketTab project={project} />}
+        {activeTab === 'packet' && <ProjectPacketTab project={project} onClarify={() => selectTab('clarification')} />}
+        {activeTab === 'scope' && project.aiWorkflow && <ScopeRevisionPanel key={project.id} projectId={project.id} onClarify={() => selectTab('clarification')}
+          onUpdated={updated => addAiProject(mapAiApiProjectToClientProject(updated, {
+            actorName: user.fullName, ownerId: project.aiWorkflow?.ownerId, persistedTo: 'supabase',
+          }))} />}
+        {activeTab === 'kickoff' && <KickoffReviewPanel key={project.id} role="client" projectId={project.id} onResolved={() => setRefresh(value => value + 1)} />}
         {activeTab === 'activity' && <ProjectActivityTab project={project} />}
         {activeTab === 'changes' && <ChangeRequestsTab project={project} />}
       </div>

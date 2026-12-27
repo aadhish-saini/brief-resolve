@@ -1,4 +1,7 @@
 import { NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { readWorkspaceIdentity } from '@/lib/auth/identity';
+import { usesClerk } from '@/lib/auth/provider';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
@@ -11,14 +14,15 @@ import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles'
  */
 export async function GET() {
   if (!isSupabaseConfigured()) {
+    const signedIn = usesClerk() && Boolean((await auth()).userId);
     return NextResponse.json(
       {
         configured: false,
-        authenticated: false,
+        authenticated: signedIn,
         user: null,
         role: null,
         roleSource: 'unset',
-        redirectPath: null,
+        redirectPath: signedIn ? '/auth/select-role' : null,
       },
       { status: 200 }
     );
@@ -26,20 +30,19 @@ export async function GET() {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const {
-      data: { user },
-      error,
-    } = await supabase.auth.getUser();
-
-    if (error || !user) {
+    const { user, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
+    if (unavailable) {
+      return NextResponse.json({ configured: true, authenticated: signedIn, error: 'Workspace identity is temporarily unavailable.' }, { status: 503 });
+    }
+    if (!user) {
       return NextResponse.json(
         {
           configured: true,
-          authenticated: false,
+          authenticated: signedIn,
           user: null,
           role: null,
           roleSource: 'unset',
-          redirectPath: null,
+          redirectPath: signedIn ? '/auth/select-role' : null,
         },
         { status: 200 }
       );
@@ -47,7 +50,7 @@ export async function GET() {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('role, full_name, avatar_url')
+      .select('role, email, full_name, avatar_url')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -64,7 +67,7 @@ export async function GET() {
         authenticated: true,
         user: {
           id: user.id,
-          email: user.email,
+          email: profile?.email || user.email,
           fullName: profile?.full_name || user.user_metadata?.full_name || '',
           avatarUrl: profile?.avatar_url || user.user_metadata?.avatar_url || null,
         },
@@ -75,12 +78,12 @@ export async function GET() {
       },
       { status: 200 }
     );
-  } catch (err) {
+  } catch {
     return NextResponse.json(
       {
         configured: true,
         authenticated: false,
-        error: err instanceof Error ? err.message : 'Unable to validate session.',
+        error: 'Unable to validate session.',
       },
       { status: 500 }
     );

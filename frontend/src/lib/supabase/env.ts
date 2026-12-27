@@ -3,6 +3,8 @@ const PLACEHOLDER_TOKENS = [
   'your_supabase_publishable_key',
   'your-supabase-anon-key',
   'your_new_rotated_secret_key',
+  'your_supabase_secret_key',
+  'your-supabase-service-role-key',
 ];
 
 function isPlaceholder(value: string | undefined): boolean {
@@ -74,6 +76,13 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
   if (isPlaceholder(secretKey)) {
     throw new Error(
       'Missing or placeholder SUPABASE_SECRET_KEY in server environment. Configure a newly rotated Secret Key in frontend/.env.local.'
+    );
+  }
+
+  // Safety guard: reject publishable keys pasted into the server-only secret slot
+  if (secretKey!.startsWith('sb_publishable_')) {
+    throw new Error(
+      'SUPABASE_SECRET_KEY must be a server-only Secret Key (sb_secret_... or service_role JWT), not a publishable key.'
     );
   }
 

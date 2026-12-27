@@ -1,4 +1,6 @@
 import { createSupabaseBrowserClient, isSupabaseConfigured } from './client';
+import { getBrowserClerk } from '@/lib/auth/browser';
+import { usesClerk } from '@/lib/auth/provider';
 import {
   formatRoleLabel,
   getRoleHomePath,
@@ -370,6 +372,16 @@ export async function changePasswordWithReauth(
 }
 
 export async function signOutUser(): Promise<AuthActionResult> {
+  if (usesClerk()) {
+    try {
+      const clerk = await getBrowserClerk();
+      if (!clerk) return { ok: false, error: 'Clerk is unavailable. Retry signing out.' };
+      await clerk.signOut({ redirectUrl: '/' });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Could not sign out. Please try again.' };
+    }
+  }
   if (!isSupabaseConfigured()) {
     return { ok: true };
   }

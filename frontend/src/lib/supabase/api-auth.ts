@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { readWorkspaceIdentity, type WorkspaceUser } from '@/lib/auth/identity';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from './admin';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
@@ -23,7 +24,7 @@ export const ALLOWED_MIME_TYPES = new Set([
 export interface ApiAuthSuccess {
   ok: true;
   supabase: SupabaseClient;
-  user: User;
+  user: WorkspaceUser;
   role: UserRole;
 }
 
@@ -50,17 +51,14 @@ export async function requireApiAuth(
   }
 
   const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  const { user, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
 
-  if (error || !user) {
+  if (!user || unavailable) {
     return {
       ok: false,
       response: NextResponse.json(
-        { ok: false, error: 'Authentication required.' },
-        { status: 401 }
+        { ok: false, error: unavailable ? 'Workspace identity is temporarily unavailable.' : signedIn ? 'Complete account setup first.' : 'Authentication required.' },
+        { status: unavailable ? 503 : signedIn ? 403 : 401 }
       ),
     };
   }

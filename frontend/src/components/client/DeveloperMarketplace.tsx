@@ -18,7 +18,7 @@ import { CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
 const PAGE_SIZE = 6;
 
-export function DeveloperMarketplace() {
+export function DeveloperMarketplace({ projectId }: { projectId?: string }) {
   const {
     marketplaceQuery,
     marketplaceFilters,
@@ -312,7 +312,7 @@ export function DeveloperMarketplace() {
                   </div>
 
                   <Link
-                    href={`/client/developers/${dev.id}`}
+                    href={`/client/developers/${dev.id}${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`}
                     className="dev-btn dev-soft h-[32px] px-3 text-[12.5px] font-medium whitespace-nowrap shrink-0 inline-flex items-center"
                   >
                     View Profile

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { usesClerk } from '@/lib/auth/provider';
 import type { UserRole } from '@/lib/supabase/roles';
 import { AuthenticationModal, type AuthModalMode } from './AuthenticationModal';
 
@@ -27,6 +29,8 @@ export function AuthModalProvider({
   initialMode = 'login',
   initialRole = 'client',
 }: AuthModalProviderProps) {
+  const router = useRouter();
+  const clerkEnabled = usesClerk();
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [role, setRole] = useState<UserRole>(initialRole);
@@ -38,6 +42,11 @@ export function AuthModalProvider({
     const authParam = params.get('auth');
     const authError = params.get('auth_error');
     const roleParam = params.get('role');
+
+    if (clerkEnabled) {
+      if (authParam || authError) router.replace(authParam === 'signup' ? '/register' : '/login');
+      return;
+    }
 
     if (roleParam === 'client' || roleParam === 'developer') {
       setRole(roleParam);
@@ -61,16 +70,20 @@ export function AuthModalProvider({
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
-  }, []);
+  }, [clerkEnabled, router]);
 
   const openAuthModal = useCallback(
     (nextMode: AuthModalMode = 'login', nextRole?: UserRole) => {
+      if (clerkEnabled) {
+        router.push(nextMode === 'signup' ? (nextRole ? `/register?role=${nextRole}` : '/register') : '/login');
+        return;
+      }
       setExternalError(null);
       if (nextRole) setRole(nextRole);
       setMode(nextMode);
       setIsOpen(true);
     },
-    []
+    [clerkEnabled, router]
   );
 
   const closeAuthModal = useCallback(() => {
@@ -83,7 +96,7 @@ export function AuthModalProvider({
       value={{ isOpen, mode, openAuthModal, closeAuthModal, setMode }}
     >
       {children}
-      <AuthenticationModal
+      {!clerkEnabled && <AuthenticationModal
         isOpen={isOpen}
         mode={mode}
         initialRole={role}
@@ -93,7 +106,7 @@ export function AuthModalProvider({
           setMode(nextMode);
         }}
         onClose={closeAuthModal}
-      />
+      />}
     </AuthModalContext.Provider>
   );
 }

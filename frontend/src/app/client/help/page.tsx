@@ -151,6 +151,17 @@ export default function ClientHelpPage() {
           </button>
         </div>
       </form>
+      <div className="br-dash-panel p-5 mt-2 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[14px] font-semibold text-[#171d22]">API, Scope Tracker &amp; Kickoff Review</h3>
+          <p className="mt-1 text-[13px] text-[#4b5a66]">
+            Manage integration keys under <a href="/client/integrations" className="font-medium text-[#2563eb] hover:underline">My Projects → BriefResolve API</a>, revise project scope from the <strong>Scope Tracker</strong> tab, and resolve developer blockers in <strong>Kickoff Review</strong>.
+          </p>
+        </div>
+        <a href="/docs/api" className="h-9 px-4 br-dash-btn text-[13px] font-medium inline-flex items-center">
+          API Docs
+        </a>
+      </div>
       </div>
       </div>
     </div>

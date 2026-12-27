@@ -12,11 +12,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { KickoffReviewPanel } from '@/components/layout/KickoffReviewPanel';
 import { ListSkeleton, SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 type DevTab =
   | 'overview'
   | 'brief'
+  | 'kickoff'
   | 'files'
   | 'deliverables'
   | 'messages'
@@ -25,6 +27,7 @@ type DevTab =
 const TABS: Array<{ id: DevTab; label: string }> = [
   { id: 'overview', label: 'Project Overview' },
   { id: 'brief', label: 'Project Brief / Requirements' },
+  { id: 'kickoff', label: 'Kickoff Review' },
   { id: 'files', label: 'Client Files' },
   { id: 'deliverables', label: 'Deliverables' },
   { id: 'messages', label: 'Messages' },
@@ -36,9 +39,9 @@ export default function DeveloperProjectWorkspacePage() {
   const searchParams = useSearchParams();
   const {
     projects,
+    loading,
     files,
     conversations,
-    loading,
     submitDeliverable,
     respondToChangeRequest,
     sendMessage,
@@ -157,6 +160,7 @@ export default function DeveloperProjectWorkspacePage() {
 
       {/* Scrollable Active Tab Body */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden dev-scroll pr-0.5">
+        {activeTab === 'kickoff' && <KickoffReviewPanel key={project.id} role="developer" projectId={project.id} />}
         {activeTab === 'overview' && (
           <div className="dev-box p-4 sm:p-5 flex flex-col gap-4">
             <h2 className="text-[16px] font-bold text-[#101828]">Project Overview</h2>

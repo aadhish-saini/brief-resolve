@@ -300,6 +300,21 @@ const SECTIONS: LegalSection[] = [
       </div>
     ),
   },
+  {
+    id: 'api-and-kickoff',
+    number: '16',
+    title: 'BriefResolve API Keys, Scope Revisions, and Kickoff Review',
+    content: (
+      <div className="space-y-3">
+        <p>
+          <strong>API Keys:</strong> Integration keys issued through BriefResolve grant access to create, update, finalize, and read briefs owned by the issuing client account. Keep keys confidential and revoke any key immediately if you suspect unauthorized exposure.
+        </p>
+        <p>
+          <strong>Scope Change Tracker &amp; Kickoff Review:</strong> Automated scope change comparisons use deterministic keyword and text-overlap heuristics to highlight potential changes; clients and developers remain responsible for reviewing every excerpt, reopened question, and kickoff blocker decision before starting work.
+        </p>
+      </div>
+    ),
+  },
 ];
 
 export default function TermsPage() {
@@ -307,7 +322,7 @@ export default function TermsPage() {
     <LegalPageLayout
       title="Terms & Conditions"
       description="Please read these terms carefully before creating an account or using BriefResolve to structure project briefs and collaborate with developers."
-      lastUpdated="December 26, 2026"
+      lastUpdated="December 27, 2026"
       activeDoc="terms"
       sections={SECTIONS}
     />

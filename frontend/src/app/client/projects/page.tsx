@@ -14,7 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { CardGridSkeleton } from '@/components/ui/LoadingPrimitives';
 
@@ -103,7 +103,7 @@ function getInitials(name: string): string {
 }
 
 export default function ClientProjectsPage() {
-  const { projects: localProjects, openCreateModal } = useClientWorkspace();
+  const { projects: localProjects, openCreateModal, projectLoadError } = useClientWorkspace();
   const [liveProjects, setLiveProjects] = useState<DisplayProject[] | null>(null);
   const [loading, setLoading] = useState(isSupabaseConfigured());
   const [userId, setUserId] = useState<string | null>(null);
@@ -162,14 +162,14 @@ export default function ClientProjectsPage() {
     }
     let active = true;
     const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => {
+    getBrowserWorkspaceUser(supabase).then(({ data }) => {
       if (active && data.user) setUserId(data.user.id);
     });
     void fetchLiveProjects();
     return () => {
       active = false;
     };
-  }, [fetchLiveProjects]);
+  }, [fetchLiveProjects, localProjects]);
 
   // Live Supabase Realtime sync so developer acceptance & status changes reflect immediately
   useEffect(() => {
@@ -243,6 +243,8 @@ export default function ClientProjectsPage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+        <Link href="/client/integrations" className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700">BriefResolve API</Link>
         <button
           type="button"
           onClick={openCreateModal}
@@ -251,7 +253,10 @@ export default function ClientProjectsPage() {
           <Plus className="w-4 h-4" strokeWidth={2.2} />
           Create Project
         </button>
+        </div>
       </div>
+
+      {projectLoadError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{projectLoadError}</p>}
 
       {/* Toolbar */}
       <div className="shrink-0 br-dash-panel p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">

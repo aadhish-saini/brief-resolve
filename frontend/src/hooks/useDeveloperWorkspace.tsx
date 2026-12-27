@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   applyReceiptPatch,
   createClientMessageId,
@@ -574,7 +574,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user || !active) {
           setLoading(false);
           return;
@@ -1125,7 +1125,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user) return { ok: false, note: 'Please sign in to save your profile.' };
 
         const techJson = [

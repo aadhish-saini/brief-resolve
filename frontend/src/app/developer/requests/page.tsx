@@ -62,7 +62,7 @@ export default function DeveloperRequestsPage() {
     try {
       await acceptRequest(req.id);
       setSelected(null);
-      notify(`Accepted "${req.projectTitle}". It is now available in My Projects.`, 'ok');
+      notify(`Accepted "${req.projectTitle}". Open it in My Projects to start kickoff review.`, 'ok');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Unable to accept request.', 'err');
     } finally {
@@ -97,11 +97,8 @@ export default function DeveloperRequestsPage() {
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e1eefe] border border-[#bcd6fb] text-[#1457e6] px-3 py-1 text-[11.5px] font-medium shrink-0">
-          <Info className="w-3.5 h-3.5" />
-          Preview workspace requests
-        </span>
       </div>
+
 
       {/* Feedback Banner */}
       {feedback && (
@@ -253,7 +250,7 @@ export default function DeveloperRequestsPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={busyAction?.id === req.id}
+                        disabled={Boolean(busyAction)}
                         onClick={() => void handleDecline(req)}
                         className="dev-btn h-[34px] px-3 text-[12.5px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7] inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                       >
@@ -392,9 +389,7 @@ export default function DeveloperRequestsPage() {
                 <div className="rounded-[10px] border border-[#bcd6fb] bg-[#f0f7ff] p-3 text-[12.5px] text-[#1457e6] flex items-start gap-2">
                   <Info className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    Viewing this request does not assign the project to you. Click{' '}
-                    <strong>Accept Request</strong> only when you are ready to commit and add it to
-                    My Projects.
+                    Choose <strong>Accept Request</strong> to open this project in My Projects and start kickoff review.
                   </span>
                 </div>
               )}
@@ -412,7 +407,7 @@ export default function DeveloperRequestsPage() {
                 <>
                   <button
                     type="button"
-                    disabled={busyAction?.id === selected.id}
+                    disabled={Boolean(busyAction)}
                     onClick={() => void handleDecline(selected)}
                     className="dev-btn h-[36px] px-4 text-[13px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7] inline-flex items-center justify-center gap-1.5 disabled:opacity-65"
                   >

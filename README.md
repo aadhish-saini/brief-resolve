@@ -774,3 +774,22 @@ Verified from `frontend/src/lib/team-credits.mjs`:
 
 - **License:** No `LICENSE` file is currently present in the repository. Add a license (e.g., MIT) before public distribution if desired.
 - **Acknowledgements:** Built with Next.js, React, TypeScript, Tailwind CSS, Supabase (Auth, PostgreSQL, Storage, Realtime), Google Gemini API, Zod, Lucide Icons, Framer Motion, Lottie React, and hCaptcha.
+
+
+---
+
+## Round 3 Features & Dual-Mode Clerk Authentication Integration
+
+The following features have been selectively integrated while preserving all existing BriefResolve functionality, legal pages, help guides, team credits (`CritCodes`), chat receipts, notifications, hCaptcha, and rate limiting:
+
+1. **BriefResolve Public API (`/api/v1/briefs`)** — Bearer `br_...` token auth (SHA-256 hashed in `brief_api_keys`), `POST /api/v1/briefs`, `GET /api/v1/briefs/[id]`, `POST /api/v1/briefs/[id]/answers`, `POST /api/v1/briefs/[id]/finalize`, key management UI at `/client/integrations`, OpenAPI 3.1 spec, Postman collection, and `/docs/api`.
+2. **Scope Change Tracker** — `GET/POST /api/ai/clarify/[projectId]/scope`, deterministic regex + Jaccard reconciliation (`brief-workflow.mjs`), `brief_scope_revisions` history table, and `ScopeRevisionPanel.tsx` in the client project workspace.
+3. **Developer Review Before Kickoff** — `GET/POST/PATCH /api/projects/[projectId]/kickoff`, `brief_kickoff_blockers` table, atomic invitation/blocker RPCs, and shared `KickoffReviewPanel.tsx` in both client and developer project workspaces.
+4. **Dual-Mode Clerk Authentication (`usesClerk()`)** — Enabled only when `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` is set; leaves Supabase Auth untouched when blank. Includes password-verified existing-account linking (`POST /api/auth/link-existing-account` + `briefresolve_link_clerk_to_existing_profile`) and Clerk-compatible account deletion (`DELETE /api/account/delete`).
+
+### Manual Migration Order (Do Not Run Against Prod Automatically)
+
+1. Apply `backend/supabase/migrations/20261227_clerk_identity.sql` (only needed when enabling Clerk; preserves existing `profiles.user_id` UUIDs).
+2. Apply `backend/supabase/migrations/20261228_brief_workflow.sql` **coordinated with deploying the updated frontend/API routes** (revokes direct `authenticated` write grants on `ai_clarification_projects` and `project_invitations` in favor of `service_role` RPCs).
+3. Ensure `SUPABASE_SECRET_KEY` (server-only) is configured in `.env.local` and Vercel.
+4. See [docs/round3-verification.md](docs/round3-verification.md) for the QA walkthrough and `frontend/scripts/verify-release.mjs` for deployment probing.

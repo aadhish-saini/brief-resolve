@@ -196,6 +196,12 @@ export default function DeveloperHelpPage() {
                 </form>
               )}
             </section>
+            <section className="dev-box p-4 sm:p-5">
+              <h2 className="text-[15px] font-semibold text-[#101828]">Kickoff Review Before Starting Work</h2>
+              <p className="mt-1.5 text-[13px] text-[#4b5a66] leading-relaxed">
+                After accepting a project request, open the project and select the <strong>Kickoff Review</strong> tab. Flag any ambiguous requirement with a Yes/No question before starting development. Client resolutions are saved directly to the brief and published packet version.
+              </p>
+            </section>
           </div>
         </div>
       </div>
