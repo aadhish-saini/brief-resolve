@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default function ClerkCallbackPage() {
   if (!isClerkConfigured()) {
     redirect(
-      '/?auth=login&auth_error=Google+authentication+via+Clerk+is+not+configured+yet.'
+      '/?auth=login&auth_error=Authentication+via+Clerk+is+not+configured+yet.'
     );
   }
   return <ClerkCallbackClient />;

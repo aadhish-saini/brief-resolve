@@ -16,18 +16,18 @@ function redirectAndClear(targetUrl: URL): NextResponse {
 }
 
 /**
- * Post-Clerk-OAuth server completion route for Google sign-in:
+ * Post-Clerk-OAuth server completion route for both Google and GitHub sign-in:
  * 1. Verifies an active Clerk session exists.
- * 2. If already mapped in `clerk_identities`, routes directly to the saved role's dashboard.
+ * 2. If already mapped in `briefresolve_auth.clerk_identities`, routes directly to the saved dashboard.
  * 3. Otherwise binds the pre-selected `br_oauth_role` cookie via `assignClerkRole()`.
- * 4. Routes incomplete onboarding or existing-email account linking explicitly to `/auth/select-role`.
+ * 4. Routes incomplete onboarding or legacy email collisions explicitly to `/auth/select-role`.
  */
 export async function GET(request: NextRequest) {
   const { origin } = new URL(request.url);
 
   if (!isClerkConfigured()) {
     const errUrl = new URL('/login', origin);
-    errUrl.searchParams.set('auth_error', 'Google authentication via Clerk is not configured.');
+    errUrl.searchParams.set('auth_error', 'Authentication via Clerk is not configured.');
     return redirectAndClear(errUrl);
   }
 
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     errUrl.searchParams.set('auth', 'login');
     errUrl.searchParams.set(
       'auth_error',
-      'Google sign-in was cancelled or could not be completed. Please try again.'
+      'Sign-in was cancelled or could not be completed. Please try again.'
     );
     return redirectAndClear(errUrl);
   }
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // 2. First-time Google sign-in: bind the pre-selected role cookie if present
+  // 2. First-time OAuth sign-in: bind the pre-selected role cookie if present
   const cookieRole = request.cookies.get(OAUTH_ROLE_COOKIE)?.value;
   if (isValidRole(cookieRole)) {
     const res = await assignClerkRole(cookieRole);
@@ -85,6 +85,6 @@ export async function GET(request: NextRequest) {
     return redirectAndClear(selectUrl);
   }
 
-  // 3. No pre-selected cookie role -> explicit onboarding screen (never bounces back to landing)
+  // 3. No pre-selected cookie role -> explicit onboarding screen
   return redirectAndClear(new URL('/auth/select-role', origin));
 }

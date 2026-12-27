@@ -1,23 +1,22 @@
-export type AuthProviderKind = 'clerk' | 'supabase';
+export type AuthProviderKind = 'clerk';
 
 /**
- * Returns true when Clerk is configured in the environment.
+ * BriefResolve uses Clerk as the ONLY authentication and identity provider.
+ * Supabase is used strictly for PostgreSQL database, RLS, Storage, and Realtime.
  *
- * HYBRID ARCHITECTURE:
- * - Google OAuth uses Clerk ONLY (never falls back to Supabase).
- * - GitHub OAuth and email/password auth use Supabase Auth ONLY (never fall back to Clerk).
- *
- * This flag only indicates whether Clerk is available for Google sign-in — it MUST NOT
- * globally disable Supabase Auth sessions, routes, or API authorization.
+ * Returns true when Clerk's publishable key is configured in the environment.
  */
 export function isClerkConfigured(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim());
 }
 
 /**
- * Backwards-compatible alias for `isClerkConfigured()`.
- * Prefer checking the active request's provider (`identity.provider`) when authorizing sessions.
+ * Alias for `isClerkConfigured()`.
+ * Kept for backwards compatibility with health checks and tests.
  */
 export function usesClerk(): boolean {
   return isClerkConfigured();
 }
+
+export const CLERK_SETUP_MESSAGE =
+  'Authentication via Clerk is not configured yet. Add NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY to frontend/.env.local and enable Google and GitHub in your Clerk Dashboard.';

@@ -1,30 +1,58 @@
-import { clerkMiddleware } from '@clerk/nextjs/server';
+import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
 import { isClerkConfigured } from '@/lib/auth/provider';
-import { updateSession } from '@/lib/supabase/middleware';
+
+const isProtectedPage = createRouteMatcher([
+  '/client(.*)',
+  '/developer(.*)',
+  '/dashboard(.*)',
+  '/projects(.*)',
+  '/account(.*)',
+  '/auth/select-role(.*)',
+]);
 
 /**
- * Hybrid Provider-Aware Middleware:
- * - Google OAuth sessions live in Clerk.
- * - GitHub OAuth & email/password sessions live in Supabase Auth cookies.
+ * Clerk-ONLY Authentication Middleware.
  *
- * When Clerk is configured:
- *   1. `clerkMiddleware` runs so `auth()` works cleanly in Route Handlers & Server Components.
- *   2. If the caller has an active Clerk session (`session.userId`), allow through
- *      (server layouts & API routes verify linked profile + role server-side).
- *   3. Otherwise, delegate directly to Supabase `updateSession(request)` so GitHub
- *      and email/password users remain authenticated and role-isolated.
+ * - Runs `clerkMiddleware` on all matched routes so `auth()` works in Server Components
+ *   and Route Handlers.
+ * - Redirects unauthenticated page requests for protected workspaces to the login modal.
+ * - Role isolation (Client vs Developer) and database profile verification are enforced
+ *   server-side in `requireRole()` and `requireApiAuth()`.
+ * - Public API routes (`/api/health`, `/api/v1/briefs/*` API-key auth, `/api/auth/oauth-intent`)
+ *   remain reachable and handle their own authorization.
  */
-const hybridMiddleware = clerkMiddleware(async (auth, request) => {
-  const session = await auth();
-  if (session.userId) {
-    return NextResponse.next();
+const clerkOnlyMiddleware = clerkMiddleware(async (auth, request) => {
+  if (isProtectedPage(request)) {
+    const session = await auth();
+    if (!session.userId) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/';
+      loginUrl.searchParams.set('auth', 'login');
+      loginUrl.searchParams.set('auth_error', 'Please sign in to access your workspace.');
+      return NextResponse.redirect(loginUrl);
+    }
   }
-  return updateSession(request);
+  return NextResponse.next();
 });
 
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
-  return isClerkConfigured() ? hybridMiddleware(request, event) : updateSession(request);
+  if (!isClerkConfigured()) {
+    // Fail closed on protected workspace pages if Clerk env vars are missing
+    if (isProtectedPage(request)) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/';
+      loginUrl.searchParams.set('auth', 'login');
+      loginUrl.searchParams.set(
+        'auth_error',
+        'Clerk authentication is not configured yet. Please add Clerk keys.'
+      );
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  return clerkOnlyMiddleware(request, event);
 }
 
 export const config = {

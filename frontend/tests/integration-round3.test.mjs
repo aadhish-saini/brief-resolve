@@ -64,7 +64,7 @@ test('Kickoff Yes/No question validation regex accepts valid questions and rejec
   assert.equal(isValid('Should we allow pickup'), false);
 });
 
-test('usesClerk() switches dual-mode auth cleanly based on NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', () => {
+test('usesClerk() reports Clerk configuration cleanly based on NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', () => {
   const previous = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   try {
     delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { aiConfigured } from '@/lib/analysis.mjs';
-import { usesClerk } from '@/lib/auth/provider';
+import { isClerkConfigured } from '@/lib/auth/provider';
 import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '@/lib/supabase/env';
 
 /**
@@ -10,30 +10,38 @@ import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '@/lib/supaba
  */
 export async function GET() {
   const supabaseConfig = getSupabasePublicConfig();
-  const clerkEnabled = usesClerk();
+  const clerkEnabled = isClerkConfigured();
+  const clerkSecretConfigured = Boolean(process.env.CLERK_SECRET_KEY?.trim());
   let databaseReachable = false;
   let workspaceStatus = 'unconfigured';
 
   if (supabaseConfig) {
     const url = supabaseConfig.url.replace(/\/+$/, '');
     const apikey = supabaseConfig.publishableKey;
-    const [auth, workspace] = await Promise.allSettled([
-      fetch(`${url}/auth/v1/health`, { headers: { apikey }, signal: AbortSignal.timeout(2500), cache: 'no-store' }),
-      fetch(`${url}/rest/v1/rpc/briefresolve_workflow_ready`, {
-        method: 'POST', headers: { apikey, 'Content-Type': 'application/json' }, body: '{}',
-        signal: AbortSignal.timeout(2500), cache: 'no-store',
-      }),
-    ]);
-    const result = workspace.status === 'fulfilled' ? workspace.value : null;
-    const body = result?.status === 404 ? await result.json().catch(() => null) : null;
-    const authReachable = auth.status === 'fulfilled' && auth.value.ok;
-    databaseReachable = Boolean(result?.ok || body?.code === 'PGRST202');
-    workspaceStatus = result?.ok && (clerkEnabled || authReachable)
-      ? isSupabaseAdminConfigured() ? 'ready' : 'server_key_required'
-      : body?.code === 'PGRST202' ? 'migration_required' : 'unavailable';
+    try {
+      const result = await fetch(`${url}/rest/v1/rpc/briefresolve_workflow_ready`, {
+        method: 'POST',
+        headers: { apikey, 'Content-Type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(2500),
+        cache: 'no-store',
+      });
+      const body = result.status === 404 ? await result.json().catch(() => null) : null;
+      databaseReachable = Boolean(result.ok || body?.code === 'PGRST202');
+      workspaceStatus = result.ok
+        ? isSupabaseAdminConfigured()
+          ? 'ready'
+          : 'server_key_required'
+        : body?.code === 'PGRST202'
+        ? 'migration_required'
+        : 'unavailable';
+    } catch {
+      databaseReachable = false;
+      workspaceStatus = 'unavailable';
+    }
   }
 
-  const authReady = !clerkEnabled || Boolean(process.env.CLERK_SECRET_KEY?.trim());
+  const authReady = clerkEnabled && clerkSecretConfigured;
   const healthy = authReady && databaseReachable && workspaceStatus === 'ready';
 
   return NextResponse.json(
@@ -41,15 +49,8 @@ export async function GET() {
       status: healthy ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
       services: {
-        auth: clerkEnabled && supabaseConfig
-          ? 'hybrid'
-          : clerkEnabled
-          ? 'clerk'
-          : supabaseConfig
-          ? 'supabase'
-          : 'unconfigured',
-        googleClerk: clerkEnabled ? 'configured' : 'unconfigured',
-        githubSupabase: supabaseConfig ? 'configured' : 'unconfigured',
+        auth: authReady ? 'clerk' : clerkEnabled ? 'clerk_secret_missing' : 'unconfigured',
+        oauthProviders: clerkEnabled ? 'clerk_managed_google_and_github' : 'unconfigured',
         supabase: supabaseConfig ? (databaseReachable ? 'up' : 'unreachable') : 'unconfigured',
         workspace: workspaceStatus,
         ai: aiConfigured() ? 'configured' : 'unconfigured',

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, KeyRound, Loader2, LogOut } from 'lucide-react';
 import { RoleSelector } from './RoleSelector';
-import { signOutUser } from '@/lib/supabase/auth-service';
+import { signOutUser } from '@/lib/auth/auth-service';
 import type { UserRole } from '@/lib/supabase/roles';
 
 interface SelectRoleCardProps {

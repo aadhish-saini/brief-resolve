@@ -7,8 +7,8 @@ import { isClerkConfigured, type AuthProviderKind } from './provider';
 export type WorkspaceUser = Pick<User, 'id' | 'email' | 'user_metadata' | 'app_metadata'>;
 
 /**
- * Returns the active authentication provider for the current server request.
- * Checks Clerk first (if configured); otherwise falls back to Supabase Auth cookies.
+ * Returns the active Clerk user ID for the current server request, or null if signed out
+ * or if Clerk is not configured in the environment.
  */
 export async function getActiveClerkUserId(): Promise<string | null> {
   if (!isClerkConfigured()) return null;
@@ -21,56 +21,69 @@ export async function getActiveClerkUserId(): Promise<string | null> {
 }
 
 /**
- * Creates a Supabase client scoped to an active Clerk session token when Clerk is signed in.
+ * Creates a Supabase client authenticated with the active Clerk session JWT
+ * (used strictly for PostgreSQL RLS, Storage, and Realtime — never Supabase Auth).
  */
 export async function createClerkScopedSupabaseClient(): Promise<SupabaseClient | null> {
   if (!isClerkConfigured()) return null;
   const config = getSupabasePublicConfig();
   if (!config) return null;
-  const session = await auth();
-  if (!session.userId) return null;
-  return createClient(config.url, config.publishableKey, {
-    accessToken: () => session.getToken(),
-  });
+  try {
+    const session = await auth();
+    if (!session.userId) return null;
+    return createClient(config.url, config.publishableKey, {
+      accessToken: () => session.getToken(),
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Resolves the canonical BriefResolve profile identity for the current server request.
- * Supports Clerk (Google OAuth) and Supabase Auth (GitHub OAuth & email/password)
- * simultaneously without disabling either provider.
+ * Resolves the canonical BriefResolve `public.profiles.user_id` UUID for the active
+ * Clerk-authenticated request via `public.briefresolve_actor_id()`.
+ *
+ * No Supabase Auth fallback exists — Clerk is the sole identity provider.
  */
 export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
   user: WorkspaceUser | null;
   provider: AuthProviderKind | null;
   signedIn: boolean;
   unavailable: boolean;
-  setupIssue?: 'migration_required' | 'connection';
+  setupIssue?: 'migration_required' | 'clerk_unconfigured' | 'connection';
 }> {
-  // 1. Check for an active Clerk session (Google OAuth)
-  const clerkUserId = await getActiveClerkUserId();
-  if (clerkUserId) {
-    const { data: profileId, error } = await supabase.rpc('briefresolve_actor_id');
-    const user: WorkspaceUser | null =
-      typeof profileId === 'string'
-        ? { id: profileId, app_metadata: {}, user_metadata: {} }
-        : null;
+  if (!isClerkConfigured()) {
     return {
-      user,
-      provider: 'clerk',
-      signedIn: true,
-      unavailable: Boolean(error),
-      setupIssue:
-        error?.code === 'PGRST202' ? 'migration_required' : error ? 'connection' : undefined,
+      user: null,
+      provider: null,
+      signedIn: false,
+      unavailable: true,
+      setupIssue: 'clerk_unconfigured',
     };
   }
 
-  // 2. Otherwise check the active Supabase Auth session (GitHub OAuth & email/password)
-  const { data, error } = await supabase.auth.getUser();
-  const user = error ? null : data.user;
+  const clerkUserId = await getActiveClerkUserId();
+  if (!clerkUserId) {
+    return {
+      user: null,
+      provider: null,
+      signedIn: false,
+      unavailable: false,
+    };
+  }
+
+  const { data: profileId, error } = await supabase.rpc('briefresolve_actor_id');
+  const user: WorkspaceUser | null =
+    typeof profileId === 'string'
+      ? { id: profileId, app_metadata: {}, user_metadata: {} }
+      : null;
+
   return {
     user,
-    provider: user ? 'supabase' : null,
-    signedIn: Boolean(user),
-    unavailable: Boolean(error?.status && error.status >= 500),
+    provider: 'clerk',
+    signedIn: true,
+    unavailable: Boolean(error),
+    setupIssue:
+      error?.code === 'PGRST202' ? 'migration_required' : error ? 'connection' : undefined,
   };
 }

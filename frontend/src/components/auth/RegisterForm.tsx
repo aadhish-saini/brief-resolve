@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -15,13 +15,12 @@ import { FormField } from '@/components/ui/FormField';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { SocialAuthButtons } from './SocialAuthButtons';
 import { RoleSelector } from './RoleSelector';
-import {
-  CaptchaField,
-  isHCaptchaConfigured,
-  type CaptchaFieldHandle,
-} from './CaptchaField';
 import type { UserRole } from '@/lib/supabase/roles';
-import { signInWithOAuthProvider, signUpWithEmail } from '@/lib/supabase/auth-service';
+import {
+  signInWithOAuthProvider,
+  signUpWithEmail,
+  verifySignUpEmailCode,
+} from '@/lib/auth/auth-service';
 import {
   MIN_PASSWORD_LENGTH,
   validateRegisterField,
@@ -44,16 +43,9 @@ export function RegisterForm() {
   const [errors, setErrors] = useState<RegisterFormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [socialNotice, setSocialNotice] = useState<string | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string>('');
-  const [captchaError, setCaptchaError] = useState<string | null>(null);
-  const captchaRef = useRef<CaptchaFieldHandle>(null);
-  const captchaRequired = isHCaptchaConfigured();
-
-  function resetCaptcha() {
-    setCaptchaToken('');
-    captchaRef.current?.reset();
-  }
 
   function handleFieldChange(field: keyof RegisterFormValues, nextValue: string) {
     const nextValues = { ...values, [field]: nextValue };
@@ -89,13 +81,7 @@ export function RegisterForm() {
       return;
     }
 
-    if (captchaRequired && !captchaToken) {
-      setCaptchaError('Please complete the CAPTCHA verification to create your account.');
-      return;
-    }
-
     setErrors({});
-    setCaptchaError(null);
     setIsSubmitting(true);
 
     const result = await signUpWithEmail({
@@ -103,29 +89,43 @@ export function RegisterForm() {
       email: values.email,
       password: values.password,
       role: selectedRole,
-      captchaToken: captchaToken || undefined,
     });
     setIsSubmitting(false);
 
     if (!result.ok) {
-      resetCaptcha();
       setSocialNotice(result.error ?? 'Unable to create your account.');
       return;
     }
 
-    resetCaptcha();
     if (result.requiresEmailVerification) {
       setVerificationMessage(
         result.message ??
           `Account created as ${
             selectedRole === 'developer' ? 'Developer' : 'Client'
-          }. Check your email inbox to confirm your account before signing in.`
+          }. Enter the 6-digit verification code sent to your email.`
       );
       return;
     }
 
     if (result.redirectPath) {
       router.push(result.redirectPath);
+      router.refresh();
+    }
+  }
+
+  async function handleVerifyCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!verificationCode.trim() || verifyingCode) return;
+    setSocialNotice(null);
+    setVerifyingCode(true);
+    const res = await verifySignUpEmailCode(verificationCode, selectedRole);
+    setVerifyingCode(false);
+    if (!res.ok) {
+      setSocialNotice(res.error ?? 'Invalid or expired verification code.');
+      return;
+    }
+    if (res.redirectPath) {
+      router.push(res.redirectPath);
       router.refresh();
     }
   }
@@ -174,7 +174,7 @@ export function RegisterForm() {
       )}
 
       {verificationMessage ? (
-        <div className="flex flex-col gap-5 py-2" role="status" aria-live="polite">
+        <form onSubmit={handleVerifyCode} className="flex flex-col gap-4 py-2" role="status" aria-live="polite">
           <div className="rounded-[12px] border border-[#BBF7D0] bg-[#F0FDF4] p-4 flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-[#16A34A] mt-0.5 shrink-0" />
             <div className="min-w-0">
@@ -187,6 +187,32 @@ export function RegisterForm() {
             </div>
           </div>
 
+          <div>
+            <label htmlFor="verify-code" className="block text-[13px] font-medium text-[#0F1B46] mb-1.5">
+              6-Digit Verification Code
+            </label>
+            <input
+              id="verify-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={verificationCode}
+              onChange={(e) => setVerificationCode(e.target.value)}
+              placeholder="123456"
+              disabled={verifyingCode}
+              className="w-full h-11 rounded-[10px] border border-[#CBD5E1] px-3.5 text-[14px] tracking-widest text-[#0F1B46] focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 focus:outline-none"
+            />
+          </div>
+
+          {socialNotice && (
+            <div
+              role="alert"
+              className="rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-[12.5px] text-[#991B1B]"
+            >
+              {socialNotice}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
@@ -195,15 +221,25 @@ export function RegisterForm() {
             >
               Back to Form
             </button>
-            <Link
-              href="/login"
-              className="flex-1 h-11 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-[14px] font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors"
+            <button
+              type="submit"
+              disabled={verifyingCode || !verificationCode.trim()}
+              className="flex-1 h-11 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-[14px] font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-65 cursor-pointer"
             >
-              <span>Go to Sign In</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+              {verifyingCode ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Verifying…</span>
+                </>
+              ) : (
+                <>
+                  <span>Verify &amp; Continue</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
           </div>
-        </div>
+        </form>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
           <FormField
@@ -265,26 +301,9 @@ export function RegisterForm() {
             onBlur={() => handleFieldBlur('confirmPassword')}
           />
 
-          <CaptchaField
-            ref={captchaRef}
-            onVerify={(token) => {
-              setCaptchaToken(token);
-              setCaptchaError(null);
-            }}
-            onExpire={() => {
-              setCaptchaToken('');
-              setCaptchaError('CAPTCHA expired. Please verify again.');
-            }}
-            onError={(msg) => {
-              setCaptchaToken('');
-              setCaptchaError(msg);
-            }}
-            error={captchaError}
-          />
-
           <button
             type="submit"
-            disabled={isSubmitting || (captchaRequired && !captchaToken)}
+            disabled={isSubmitting}
             className="mt-1 w-full h-11 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] px-5 inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_6px_16px_rgba(37,99,235,0.2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 disabled:pointer-events-none cursor-pointer"
           >
             {isSubmitting ? (

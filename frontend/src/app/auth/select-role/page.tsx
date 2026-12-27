@@ -20,18 +20,19 @@ export default async function SelectRolePage({
 }) {
   const activeClerkUserId = await getActiveClerkUserId();
 
+  if (!activeClerkUserId) {
+    redirect('/?auth=login&auth_error=Please+sign+in+to+continue.');
+  }
+
   if (!isSupabaseConfigured()) {
-    if (activeClerkUserId) return <SetupUnavailable setupRequired />;
-    redirect('/');
+    return <SetupUnavailable setupRequired />;
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, provider, signedIn, unavailable, setupIssue } =
-    await readWorkspaceIdentity(supabase);
+  const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
 
-  if (unavailable) return <SetupUnavailable setupRequired={setupIssue === 'migration_required'} />;
-  if (!signedIn) {
-    redirect('/?auth=login&auth_error=Please+sign+in+to+continue.');
+  if (unavailable) {
+    return <SetupUnavailable setupRequired={setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured'} />;
   }
 
   const { data: profile, error: profileError } = user
@@ -41,7 +42,8 @@ export default async function SelectRolePage({
         .eq('user_id', user.id)
         .maybeSingle()
     : { data: null, error: null };
-  if (profileError && provider === 'clerk') return <SetupUnavailable />;
+
+  if (profileError) return <SetupUnavailable />;
 
   const resolved = resolveAuthoritativeRole({
     profileRole: profile?.role,
@@ -55,14 +57,11 @@ export default async function SelectRolePage({
     redirect(getRoleHomePath(resolved.role));
   }
 
-  if (provider === 'clerk' && !isSupabaseAdminConfigured()) {
+  if (!isSupabaseAdminConfigured()) {
     return <SetupUnavailable setupRequired />;
   }
 
-  const clerkEmail =
-    provider === 'clerk'
-      ? (await currentUser())?.primaryEmailAddress?.emailAddress
-      : null;
+  const clerkEmail = (await currentUser())?.primaryEmailAddress?.emailAddress;
   const { role, link } = await searchParams;
   return (
     <main className="relative min-h-screen w-full flex items-center justify-center px-4 py-10 sm:px-6 sm:py-14 bg-[#F6F9FC] overflow-x-clip">
@@ -77,7 +76,7 @@ export default async function SelectRolePage({
       <SelectRoleCard
         email={clerkEmail || user?.email || 'your account'}
         initialRole={role === 'developer' ? 'developer' : 'client'}
-        initialLinkRequired={provider === 'clerk' && link === 'required'}
+        initialLinkRequired={link === 'required'}
       />
     </main>
   );

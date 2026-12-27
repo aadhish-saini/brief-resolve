@@ -26,7 +26,7 @@ import { useClientRealtimeAlerts } from '@/hooks/useRealtimeAlerts';
 import { NotificationToastStack } from '@/components/notifications/NotificationToastStack';
 import { DeleteAccountModal } from '@/components/auth/DeleteAccountModal';
 import { CreateProjectModal } from './CreateProjectModal';
-import { signOutUser } from '@/lib/supabase/auth-service';
+import { signOutUser } from '@/lib/auth/auth-service';
 import '@/styles/developers-page.css';
 
 function ClientShellInner({ children }: { children: React.ReactNode }) {

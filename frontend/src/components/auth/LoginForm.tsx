@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowRight, CheckCircle2, Loader2, Mail } from 'lucide-react';
@@ -8,17 +8,12 @@ import { FormField } from '@/components/ui/FormField';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { SocialAuthButtons } from './SocialAuthButtons';
 import { RoleSelector } from './RoleSelector';
-import {
-  CaptchaField,
-  isHCaptchaConfigured,
-  type CaptchaFieldHandle,
-} from './CaptchaField';
 import type { UserRole } from '@/lib/supabase/roles';
 import {
   requestPasswordReset,
   signInWithEmail,
   signInWithOAuthProvider,
-} from '@/lib/supabase/auth-service';
+} from '@/lib/auth/auth-service';
 import {
   validateLoginField,
   validateLoginForm,
@@ -40,15 +35,6 @@ export function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<'google' | 'github' | null>(null);
   const [notice, setNotice] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
-  const [captchaToken, setCaptchaToken] = useState<string>('');
-  const [captchaError, setCaptchaError] = useState<string | null>(null);
-  const captchaRef = useRef<CaptchaFieldHandle>(null);
-  const captchaRequired = isHCaptchaConfigured();
-
-  function resetCaptcha() {
-    setCaptchaToken('');
-    captchaRef.current?.reset();
-  }
 
   function handleFieldChange(field: 'email' | 'password', nextValue: string) {
     const nextValues = { ...values, [field]: nextValue };
@@ -77,30 +63,17 @@ export function LoginForm() {
       return;
     }
 
-    if (captchaRequired && !captchaToken) {
-      setCaptchaError('Please complete the CAPTCHA verification to sign in.');
-      return;
-    }
-
     setErrors({});
-    setCaptchaError(null);
     setIsSubmitting(true);
 
-    const result = await signInWithEmail(
-      values.email,
-      values.password,
-      selectedRole,
-      captchaToken || undefined
-    );
+    const result = await signInWithEmail(values.email, values.password, selectedRole);
     setIsSubmitting(false);
 
     if (!result.ok) {
-      resetCaptcha();
       setNotice({ tone: 'error', text: result.error ?? 'Unable to sign in.' });
       return;
     }
 
-    resetCaptcha();
     if (result.redirectPath) {
       router.push(result.redirectPath);
       router.refresh();
@@ -109,23 +82,15 @@ export function LoginForm() {
 
   async function handleForgotPassword() {
     if (!values.email.trim()) {
-      setNotice({
-        tone: 'error',
-        text: 'Enter your email address above first to receive a password reset link.',
-      });
+      router.push('/reset-password');
       return;
     }
-    if (captchaRequired && !captchaToken) {
-      setCaptchaError('Please complete the CAPTCHA verification before requesting a reset link.');
+    const result = await requestPasswordReset(values.email);
+    if (result.ok) {
+      router.push('/reset-password');
       return;
     }
-    const result = await requestPasswordReset(values.email, captchaToken || undefined);
-    resetCaptcha();
-    setNotice(
-      result.ok
-        ? { tone: 'success', text: result.message ?? 'Password reset link sent.' }
-        : { tone: 'error', text: result.error ?? 'Unable to send reset link.' }
-    );
+    setNotice({ tone: 'error', text: result.error ?? 'Unable to send reset code.' });
   }
 
   async function handleOAuthClick(provider: 'Google' | 'GitHub') {
@@ -234,28 +199,10 @@ export function LoginForm() {
           </button>
         </div>
 
-        {/* hCaptcha Verification */}
-        <CaptchaField
-          ref={captchaRef}
-          onVerify={(token) => {
-            setCaptchaToken(token);
-            setCaptchaError(null);
-          }}
-          onExpire={() => {
-            setCaptchaToken('');
-            setCaptchaError('CAPTCHA expired. Please verify again.');
-          }}
-          onError={(msg) => {
-            setCaptchaToken('');
-            setCaptchaError(msg);
-          }}
-          error={captchaError}
-        />
-
         {/* Primary Sign In Button */}
         <button
           type="submit"
-          disabled={isSubmitting || (captchaRequired && !captchaToken)}
+          disabled={isSubmitting}
           className="mt-1 w-full h-11 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] px-5 inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 disabled:pointer-events-none cursor-pointer"
         >
           {isSubmitting ? (

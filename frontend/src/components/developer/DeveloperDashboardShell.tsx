@@ -28,7 +28,7 @@ import {
 } from '@/hooks/useDeveloperWorkspace';
 import { DeleteAccountModal } from '@/components/auth/DeleteAccountModal';
 import { NotificationToastStack } from '@/components/notifications/NotificationToastStack';
-import { signOutUser } from '@/lib/supabase/auth-service';
+import { signOutUser } from '@/lib/auth/auth-service';
 import '@/styles/developers-page.css';
 
 function DeveloperShellInner({ children }: { children: React.ReactNode }) {

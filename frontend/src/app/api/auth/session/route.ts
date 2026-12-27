@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
 import { getActiveClerkUserId, readWorkspaceIdentity } from '@/lib/auth/identity';
+import { isClerkConfigured } from '@/lib/auth/provider';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 
 /**
- * Server-side provider-aware session inspection endpoint.
- * Supports both Clerk (Google OAuth) and Supabase Auth (GitHub OAuth / email/password).
+ * Server-side Clerk session inspection endpoint.
  * Never exposes secret keys.
  */
 export async function GET() {
-  if (!isSupabaseConfigured()) {
+  if (!isClerkConfigured() || !isSupabaseConfigured()) {
     const clerkUserId = await getActiveClerkUserId();
     const signedIn = Boolean(clerkUserId);
     return NextResponse.json(
@@ -73,7 +73,7 @@ export async function GET() {
       {
         configured: true,
         authenticated: true,
-        provider,
+        provider: 'clerk',
         user: {
           id: user.id,
           email: profile?.email || user.email,

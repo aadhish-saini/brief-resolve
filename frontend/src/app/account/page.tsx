@@ -5,7 +5,7 @@ import { getActiveClerkUserId } from '@/lib/auth/identity';
 
 export default async function Account() {
   const clerkUserId = await getActiveClerkUserId();
-  if (!clerkUserId) redirect('/reset-password?mode=change');
+  if (!clerkUserId) redirect('/?auth=login&auth_error=Please+sign+in+to+manage+your+account.');
 
   return (
     <main className="min-h-screen bg-[#f6f9fc] px-5 py-8">
