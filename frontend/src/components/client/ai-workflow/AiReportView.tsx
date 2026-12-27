@@ -12,6 +12,7 @@ export function AiReportView({ project }: { project: ClientProject }) {
 
   const yes = report.decisions.filter((item) => item.answer === 'yes');
   const no = report.decisions.filter((item) => item.answer === 'no');
+  const kickoff = report.kickoffDecisions || [];
 
   function handleExportMarkdown() {
     if (!report) return;
@@ -19,7 +20,7 @@ export function AiReportView({ project }: { project: ClientProject }) {
 
 Analysis mode: ${report.mode === 'ai' ? 'AI analysis' : 'Standard analysis'}
 
-## Original Request
+## Current Request
 ${report.source}
 
 ## Requirements from the request
@@ -57,6 +58,9 @@ ${
     ? report.assumptions.map((a) => `- ${a}`).join('\n')
     : '- Review timeline and costs before committing.'
 }
+
+## Developer kickoff decisions
+${report.kickoffDecisions?.map(item => `- **${item.question}** ${item.decision === 'yes' ? 'Yes.' : 'No.'} ${item.resolution}`).join('\n') || '- No kickoff decisions recorded.'}
 `;
     const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -89,15 +93,21 @@ ${
             <Download size={16} />
             Download Markdown
           </button>
-          <Link href="/client/dashboard" className="button button-primary">
+          <Link href={project.assignedDeveloperId ? `/client/projects/${project.id}?tab=kickoff` : `/client/dashboard?project=${encodeURIComponent(project.id)}`} className="button button-primary">
             <Users size={16} />
-            Find matching developers
+            {project.assignedDeveloperId ? 'Open kickoff review' : 'Choose a developer'}
           </Link>
         </div>
       </div>
 
       <div className="report-grid">
         <section className="panel report-main">
+          {kickoff.length > 0 && <div className="report-section"><h2>Developer kickoff decisions</h2>
+            <div className="report-items">{kickoff.map(item => <article key={item.id}>
+              <strong>{item.question}</strong><blockquote>{item.requirement.evidence}</blockquote>
+              <p>{item.decision === 'yes' ? 'Yes.' : 'No.'} {item.resolution}</p>
+            </article>)}</div>
+          </div>}
           <div className="report-section">
             <h2>Requirements from the request</h2>
             {report.confirmed.length ? (

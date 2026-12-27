@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { usesClerk } from '@/lib/auth/provider';
 
 /**
  * Permanently deletes the currently authenticated user's account.
@@ -14,6 +15,9 @@ import { isSupabaseConfigured } from '@/lib/supabase/env';
  *   deletion succeeds and PostgreSQL `ON DELETE CASCADE` removes associated records.
  */
 export async function DELETE(request: NextRequest) {
+  if (usesClerk()) {
+    return NextResponse.json({ ok: false, error: 'Manage your Clerk sign-in from Account Settings.' }, { status: 400 });
+  }
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Authentication is not configured on the server.' },

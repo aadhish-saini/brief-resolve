@@ -9,6 +9,14 @@ export interface AiClarifyApiProject {
   report?: AiWorkflowReport | null;
   rev: number;
   updated: number;
+  workspace?: {
+    assignedDeveloperId: string | null;
+    assignedDeveloperName: string | null;
+    packetCode?: string;
+    packetVersion?: number;
+    shared: boolean;
+    createdAt?: string;
+  };
 }
 
 /**
@@ -33,12 +41,12 @@ export function mapAiApiProjectToClientProject(
       ? Math.max(15, Math.min(90, Math.round((answeredCount / totalQuestions) * 85) + 5))
       : 15;
 
-  const today = new Date().toLocaleDateString('en-US', {
+  const today = new Date(apiProj.workspace?.createdAt || apiProj.updated || Date.now()).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
-  const packetCode = `BR-${apiProj.id.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase()}`;
+  const packetCode = apiProj.workspace?.packetCode || `BR-${apiProj.id.replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase()}`;
 
   const included = report
     ? report.decisions.filter((d) => d.answer === 'yes').map((d) => d.scope)
@@ -56,8 +64,8 @@ export function mapAiApiProjectToClientProject(
     lastUpdated: 'Just now',
     status: report ? 'Ready for Development' : 'In Clarification',
     progress,
-    assignedDeveloperId: null,
-    assignedDeveloperName: null,
+    assignedDeveloperId: apiProj.workspace?.assignedDeveloperId || null,
+    assignedDeveloperName: apiProj.workspace?.assignedDeveloperName || null,
     inputs: {
       description: apiProj.title,
       pastedConversation: apiProj.source,
@@ -86,8 +94,8 @@ export function mapAiApiProjectToClientProject(
       generatedDate: today,
       lastUpdated: today,
       status: report ? 'Verified' : 'Needs Clarification',
-      version: report ? 2 : 1,
-      sharedWithDeveloper: false,
+      version: apiProj.workspace?.packetVersion ?? (report ? 2 : 1),
+      sharedWithDeveloper: apiProj.workspace?.shared || false,
       approvedAt: report ? today : undefined,
       sections: {
         overview: report

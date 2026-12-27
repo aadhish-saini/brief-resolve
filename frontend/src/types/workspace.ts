@@ -153,7 +153,10 @@ export interface AiWorkflowReport {
   source: string;
   mode: 'ai' | 'standard';
   confirmed: Array<{ title: string; evidence: string; acceptance: string }>;
+  reviewRequirements?: Array<{ title: string; evidence: string; acceptance: string }>;
   decisions: AiWorkflowReportDecision[];
+  kickoffDecisions?: Array<{ id: string; requirement: { title: string; evidence: string }; question: string;
+    decision: 'yes' | 'no'; resolution: string; resolvedAt: string }>;
   coreSkills: string[];
   skills: string[];
   assumptions: string[];

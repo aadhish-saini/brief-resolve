@@ -2,13 +2,19 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { redirect, useRouter } from 'next/navigation';
+import { usesClerk } from '@/lib/auth/provider';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { updatePassword } from '@/lib/supabase/auth-service';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import { getRoleHomePath, isValidRole } from '@/lib/supabase/roles';
 
 export default function ResetPasswordPage() {
+  if (usesClerk()) redirect('/account');
+  return <LegacyResetPassword />;
+}
+
+function LegacyResetPassword() {
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');

@@ -4,9 +4,10 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
-import type { User } from '@supabase/supabase-js';
+import type { WorkspaceUser } from '@/lib/auth/identity';
+import { usesClerk } from '@/lib/auth/provider';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import { signOutUser } from '@/lib/supabase/auth-service';
 
 interface AppRouteShellProps {
@@ -24,16 +25,18 @@ const APP_LINKS = [
 
 export function AppRouteShell({ children }: AppRouteShellProps) {
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<WorkspaceUser | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
 
     const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => {
+    getBrowserWorkspaceUser(supabase).then(({ data }) => {
       setUser(data.user ?? null);
     });
+
+    if (usesClerk()) return;
 
     const {
       data: { subscription },

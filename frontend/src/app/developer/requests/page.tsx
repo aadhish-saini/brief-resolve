@@ -22,6 +22,8 @@ export default function DeveloperRequestsPage() {
   const [tab, setTab] = useState<FilterTab>('pending');
   const [selected, setSelected] = useState<DevProjectRequest | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [responseError, setResponseError] = useState('');
+  const [responding, setResponding] = useState(false);
 
   const counts = useMemo(
     () => ({
@@ -52,16 +54,17 @@ export default function DeveloperRequestsPage() {
     window.setTimeout(() => setFeedback(null), 3200);
   }
 
-  function handleAccept(req: DevProjectRequest) {
-    acceptRequest(req.id);
-    setSelected(null);
-    notify(`Accepted "${req.projectTitle}". It is now available in My Projects.`);
-  }
-
-  function handleDecline(req: DevProjectRequest) {
-    declineRequest(req.id);
-    setSelected(null);
-    notify(`Declined "${req.projectTitle}".`);
+  async function respond(req: DevProjectRequest, accept: boolean) {
+    if (responding) return;
+    setResponding(true);
+    setResponseError('');
+    try {
+      await (accept ? acceptRequest(req.id) : declineRequest(req.id));
+      setSelected(null);
+      notify(accept ? `Accepted “${req.projectTitle}”. Open it in My Projects to start kickoff review.` : `Declined “${req.projectTitle}”.`);
+    } catch (error) {
+      setResponseError(error instanceof Error ? error.message : 'Could not save your response. Please retry.');
+    } finally { setResponding(false); }
   }
 
   return (
@@ -77,11 +80,9 @@ export default function DeveloperRequestsPage() {
           </p>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e1eefe] border border-[#bcd6fb] text-[#1457e6] px-3 py-1 text-[11.5px] font-medium shrink-0">
-          <Info className="w-3.5 h-3.5" />
-          Preview workspace requests
-        </span>
       </div>
+
+      {responseError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{responseError}</p>}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -224,14 +225,16 @@ export default function DeveloperRequestsPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => handleDecline(req)}
+                        disabled={responding}
+                        onClick={() => respond(req, false)}
                         className="dev-btn h-[34px] px-3 text-[12.5px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7]"
                       >
                         Decline
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleAccept(req)}
+                        disabled={responding}
+                        onClick={() => respond(req, true)}
                         className="dev-btn dev-blue h-[34px] px-3.5 text-[12.5px] font-medium inline-flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -342,13 +345,12 @@ export default function DeveloperRequestsPage() {
                 </div>
               </div>
 
+              {responseError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{responseError}</p>}
               {selected.status === 'pending' && (
                 <div className="rounded-[10px] border border-[#bcd6fb] bg-[#f0f7ff] p-3 text-[12.5px] text-[#1457e6] flex items-start gap-2">
                   <Info className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    Viewing this request does not assign the project to you. Click{' '}
-                    <strong>Accept Request</strong> only when you are ready to commit and add it to
-                    My Projects.
+                    Choose <strong>Accept Request</strong> to open this project in My Projects and start kickoff review.
                   </span>
                 </div>
               )}
@@ -366,14 +368,16 @@ export default function DeveloperRequestsPage() {
                 <>
                   <button
                     type="button"
-                    onClick={() => handleDecline(selected)}
+                    disabled={responding}
+                    onClick={() => respond(selected, false)}
                     className="dev-btn h-[36px] px-4 text-[13px] font-medium text-[#b42318] bg-[#fdf0f2] border border-[#f5c2c7]"
                   >
                     Decline Request
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleAccept(selected)}
+                    disabled={responding}
+                    onClick={() => respond(selected, true)}
                     className="dev-btn dev-blue h-[36px] px-4 text-[13px] font-medium inline-flex items-center gap-1.5"
                   >
                     <Check className="w-4 h-4" />

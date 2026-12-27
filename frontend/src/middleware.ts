@@ -1,8 +1,13 @@
 import type { NextRequest } from 'next/server';
+import type { NextFetchEvent } from 'next/server';
+import { clerkMiddleware } from '@clerk/nextjs/server';
+import { usesClerk } from '@/lib/auth/provider';
 import { updateSession } from '@/lib/supabase/middleware';
 
-export async function middleware(request: NextRequest) {
-  return updateSession(request);
+const clerk = clerkMiddleware();
+
+export default function middleware(request: NextRequest, event: NextFetchEvent) {
+  return usesClerk() ? clerk(request, event) : updateSession(request);
 }
 
 export const config = {

@@ -9,11 +9,12 @@ import type { UserRole } from '@/lib/supabase/roles';
 
 interface SelectRoleCardProps {
   email: string;
+  initialRole: UserRole;
 }
 
-export function SelectRoleCard({ email }: SelectRoleCardProps) {
+export function SelectRoleCard({ email, initialRole }: SelectRoleCardProps) {
   const router = useRouter();
-  const [role, setRole] = useState<UserRole>('client');
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +52,11 @@ export function SelectRoleCard({ email }: SelectRoleCardProps) {
   }
 
   async function handleSignOut() {
-    await signOutUser();
+    const result = await signOutUser();
+    if (!result.ok) {
+      setError(result.error || 'Could not sign out. Please try again.');
+      return;
+    }
     router.push('/');
     router.refresh();
   }

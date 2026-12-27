@@ -1,10 +1,13 @@
 import { createServerClient } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
+import { auth } from '@clerk/nextjs/server';
 import { cookies } from 'next/headers';
+import { usesClerk } from '@/lib/auth/provider';
 import { getSupabasePublicConfig } from './env';
 
 /**
  * Supabase server client for Server Components, Server Actions, and Route Handlers.
- * Always validates sessions via `supabase.auth.getUser()` rather than `getSession()`.
+ * Uses the signed-in identity's token so Supabase row-level security applies.
  */
 export async function createSupabaseServerClient() {
   const config = getSupabasePublicConfig();
@@ -12,6 +15,11 @@ export async function createSupabaseServerClient() {
     throw new Error(
       'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in frontend/.env.local.'
     );
+  }
+
+  if (usesClerk()) {
+    const session = await auth();
+    return createClient(config.url, config.publishableKey, { accessToken: () => session.getToken() });
   }
 
   const cookieStore = await cookies();

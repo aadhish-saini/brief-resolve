@@ -30,6 +30,7 @@ export function AiClarifyView({ project, onReportSaved }: AiClarifyViewProps) {
   const [index, setIndex] = useState(Math.max(0, firstUnanswered));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
 
   if (workflow.report) {
     return (
@@ -71,6 +72,7 @@ export function AiClarifyView({ project, onReportSaved }: AiClarifyViewProps) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setStale(res.status === 409);
         setError(data.error || 'Could not save your answer. Please try again.');
         return;
       }
@@ -91,16 +93,11 @@ export function AiClarifyView({ project, onReportSaved }: AiClarifyViewProps) {
       const res = await fetch(`/api/ai/clarify/${encodeURIComponent(project.id)}/report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rev: workflow.rev,
-          title: project.name,
-          source: workflow.source,
-          analysis: workflow.analysis,
-          answers: workflow.answers,
-        }),
+        body: JSON.stringify({ rev: workflow.rev }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.report) {
+        setStale(res.status === 409);
         setError(data.error || 'Could not save the project report. Please try again.');
         return;
       }
@@ -130,6 +127,7 @@ export function AiClarifyView({ project, onReportSaved }: AiClarifyViewProps) {
         <div className="error" role="alert" style={{ marginBottom: 12 }}>
           <TriangleAlert size={17} />
           <span>{error}</span>
+          {stale && <button type="button" className="font-semibold underline" onClick={() => window.location.reload()}>Reload the latest brief</button>}
         </div>
       )}
 

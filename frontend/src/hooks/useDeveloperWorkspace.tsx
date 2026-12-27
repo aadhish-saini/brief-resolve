@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 import type {
   DevChangeRequest,
   DevConversation,
@@ -276,7 +276,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user || !active) {
           setLoading(false);
           return;
@@ -465,7 +465,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user) return { ok: false, note: 'Please sign in to save your profile.' };
 
         const techJson = [
@@ -624,9 +624,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'accept' }),
       });
-      if (res.ok) {
-        await refreshWorkspace();
-      }
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not accept the invitation.');
+      await refreshWorkspace();
     },
     [refreshWorkspace]
   );
@@ -638,9 +637,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'decline' }),
       });
-      if (res.ok) {
-        await refreshWorkspace();
-      }
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not decline the invitation.');
+      await refreshWorkspace();
     },
     [refreshWorkspace]
   );

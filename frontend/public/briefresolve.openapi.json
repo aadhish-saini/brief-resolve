@@ -1,0 +1,80 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BriefResolve API",
+    "version": "1.0.0",
+    "description": "Convert an intake request into an evidence-backed brief. Create a token in My Projects → BriefResolve API. Each token can only access briefs owned by its issuing client."
+  },
+  "servers": [{ "url": "/api/v1" }],
+  "security": [{ "briefKey": [] }],
+  "paths": {
+    "/briefs": {
+      "post": {
+        "operationId": "createBrief",
+        "summary": "Analyze an intake request and save its questions",
+        "parameters": [{ "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[a-zA-Z0-9_.:-]{8,128}$" }, "example": "bakery-intake-001" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Intake" }, "example": { "title": "Local bakery website", "source": "Build a website for our bakery. Customers can browse cakes. Customers will order on WhatsApp. Customers can pick up orders at the shop. We might add online payments.", "mode": "standard" } } } },
+        "responses": {
+          "201": { "$ref": "#/components/responses/Brief" },
+          "200": { "$ref": "#/components/responses/Brief" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "default": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/briefs/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/BriefId" }],
+      "get": { "operationId": "getBrief", "summary": "Resume a saved brief", "responses": { "200": { "$ref": "#/components/responses/Brief" }, "default": { "$ref": "#/components/responses/Problem" } } }
+    },
+    "/briefs/{id}/answers": {
+      "parameters": [{ "$ref": "#/components/parameters/BriefId" }],
+      "post": {
+        "operationId": "saveAnswers",
+        "summary": "Save Yes/No answers and optionally finalize the brief",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["revision", "answers"], "properties": {
+            "revision": { "type": "integer", "minimum": 1 },
+            "answers": { "type": "object", "maxProperties": 30, "propertyNames": { "pattern": "^q[1-9][0-9]{0,2}$" }, "additionalProperties": { "enum": ["yes", "no"] } },
+            "finalize": { "type": "boolean", "default": false }
+          }
+        }, "example": { "revision": 1, "answers": { "q1": "yes" }, "finalize": false } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Brief" }, "409": { "$ref": "#/components/responses/Problem" }, "422": { "$ref": "#/components/responses/Problem" }, "default": { "$ref": "#/components/responses/Problem" } }
+      }
+    },
+    "/briefs/{id}/finalize": {
+      "parameters": [{ "$ref": "#/components/parameters/BriefId" }],
+      "post": {
+        "operationId": "finalizeBrief",
+        "summary": "Finalize the latest complete set of answers",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["revision"], "properties": { "revision": { "type": "integer", "minimum": 1 } } } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Brief" }, "409": { "$ref": "#/components/responses/Problem" }, "422": { "$ref": "#/components/responses/Problem" }, "default": { "$ref": "#/components/responses/Problem" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "briefKey": { "type": "http", "scheme": "bearer", "bearerFormat": "BriefResolve API key" } },
+    "parameters": { "BriefId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } } },
+    "responses": {
+      "Brief": { "description": "Current durable brief. A replayed intake returns the existing brief.", "content": { "application/json": { "schema": { "type": "object", "required": ["ok", "brief"], "properties": { "ok": { "const": true }, "brief": { "$ref": "#/components/schemas/Brief" } } } } } },
+      "Problem": { "description": "Request rejected. Reload after a 409, answer remaining questions after a 422, and respect Retry-After on a 429.", "content": { "application/json": { "schema": { "type": "object", "required": ["ok", "error", "code"], "properties": { "ok": { "const": false }, "error": { "type": "string" }, "code": { "type": "string" } } } } } }
+    },
+    "schemas": {
+      "Intake": { "type": "object", "required": ["source"], "additionalProperties": false, "properties": {
+        "title": { "type": "string", "maxLength": 90 }, "source": { "type": "string", "minLength": 3, "maxLength": 6000 }, "mode": { "enum": ["standard", "ai"], "default": "standard" }
+      } },
+      "Requirement": { "type": "object", "required": ["title", "evidence", "acceptance"], "properties": { "title": { "type": "string" }, "evidence": { "type": "string", "description": "Verbatim excerpt from the supplied request." }, "acceptance": { "type": "string" }, "skill": { "type": "string" } } },
+      "Question": { "type": "object", "required": ["id", "prompt", "answer"], "properties": {
+        "id": { "type": "string" }, "prompt": { "type": "string" }, "reason": { "type": "string" }, "yesScope": { "type": "string" }, "noScope": { "type": "string" }, "acceptance": { "type": "string" }, "skill": { "type": "string" }, "answer": { "enum": ["yes", "no", null] }
+      } },
+      "Brief": { "type": "object", "required": ["id", "title", "source", "mode", "revision", "status", "confirmedRequirements", "questions", "report"], "properties": {
+        "id": { "type": "string", "format": "uuid" }, "title": { "type": "string" }, "source": { "type": "string" }, "mode": { "enum": ["standard", "ai"] }, "revision": { "type": "integer" }, "status": { "enum": ["clarifying", "finalized"] },
+        "confirmedRequirements": { "type": "array", "items": { "$ref": "#/components/schemas/Requirement" } }, "questions": { "type": "array", "items": { "$ref": "#/components/schemas/Question" } }, "assumptions": { "type": "array", "items": { "type": "string" } },
+        "report": { "type": ["object", "null"], "properties": {
+          "confirmed": { "type": "array", "items": { "$ref": "#/components/schemas/Requirement" } },
+          "decisions": { "type": "array", "items": { "type": "object", "properties": { "prompt": { "type": "string" }, "answer": { "enum": ["yes", "no"] }, "scope": { "type": "string" }, "acceptance": { "type": "string" } } } },
+          "kickoffDecisions": { "type": "array", "items": { "type": "object" } }
+        } }, "updatedAt": { "type": "string", "format": "date-time" }
+      } }
+    }
+  }
+}

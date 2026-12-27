@@ -15,7 +15,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 
 interface LiveChatMessage {
   id: string;
@@ -117,7 +117,7 @@ function ClientChatContent() {
           const supabase = createSupabaseBrowserClient();
           const {
             data: { user },
-          } = await supabase.auth.getUser();
+          } = await getBrowserWorkspaceUser(supabase);
           if (active && user) setLiveUserId(user.id);
         } catch {
           // Handled by API 401 response

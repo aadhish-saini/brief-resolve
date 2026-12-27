@@ -26,7 +26,7 @@ const STATUS_TABS: Array<'All Projects' | ProjectStatus> = [
 ];
 
 export default function ClientProjectsPage() {
-  const { projects, openCreateModal } = useClientWorkspace();
+  const { projects, openCreateModal, isHydrated, projectLoadError } = useClientWorkspace();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All Projects' | ProjectStatus>(
     'All Projects'
@@ -66,6 +66,8 @@ export default function ClientProjectsPage() {
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-3">
+        <Link href="/client/integrations" className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700">BriefResolve API</Link>
         <button
           type="button"
           onClick={openCreateModal}
@@ -74,7 +76,11 @@ export default function ClientProjectsPage() {
           <Plus className="w-4 h-4" strokeWidth={2.2} />
           Create Project
         </button>
+        </div>
       </div>
+
+      {!isHydrated && <p className="text-sm text-slate-600" role="status">Loading your projects…</p>}
+      {projectLoadError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{projectLoadError}</p>}
 
       {/* Toolbar */}
       <div className="shrink-0 br-dash-panel p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">

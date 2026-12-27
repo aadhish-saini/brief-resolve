@@ -16,11 +16,13 @@ import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 interface InputWorkspaceTabProps {
   project: ClientProject;
   onGoToClarification: () => void;
+  onReviseScope: () => void;
 }
 
 export function InputWorkspaceTab({
   project,
   onGoToClarification,
+  onReviseScope,
 }: InputWorkspaceTabProps) {
   const { saveProjectInputs, runMockAiAnalysis } = useClientWorkspace();
 
@@ -34,6 +36,17 @@ export function InputWorkspaceTab({
   const [documents, setDocuments] = useState<ProjectInputDocument[]>(project.inputs.documents);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  if (project.aiWorkflow?.persistedTo === 'supabase') {
+    return <section className="br-dash-panel p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold text-slate-900">Current project request</h2>
+        <button type="button" onClick={onReviseScope} className="br-dash-primary-btn min-h-10 px-4 text-sm font-semibold">Revise scope</button>
+      </div>
+      <p className="mt-2 text-sm text-slate-600">This is the source used for the current brief.</p>
+      <blockquote className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-800">{project.aiWorkflow.source}</blockquote>
+    </section>;
+  }
 
   function handleSaveDraft() {
     saveProjectInputs(project.id, {

@@ -12,10 +12,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { KickoffReviewPanel } from '@/components/layout/KickoffReviewPanel';
 
 type DevTab =
   | 'overview'
   | 'brief'
+  | 'kickoff'
   | 'files'
   | 'deliverables'
   | 'messages'
@@ -24,6 +26,7 @@ type DevTab =
 const TABS: Array<{ id: DevTab; label: string }> = [
   { id: 'overview', label: 'Project Overview' },
   { id: 'brief', label: 'Project Brief / Requirements' },
+  { id: 'kickoff', label: 'Kickoff Review' },
   { id: 'files', label: 'Client Files' },
   { id: 'deliverables', label: 'Deliverables' },
   { id: 'messages', label: 'Messages' },
@@ -35,6 +38,7 @@ export default function DeveloperProjectWorkspacePage() {
   const searchParams = useSearchParams();
   const {
     projects,
+    loading,
     files,
     conversations,
     submitDeliverable,
@@ -59,7 +63,7 @@ export default function DeveloperProjectWorkspacePage() {
   if (!project) {
     return (
       <div className="dev-box p-10 text-center">
-        <h1 className="text-[20px] font-bold text-[#101828]">Project not found</h1>
+        <h1 className="text-[20px] font-bold text-[#101828]">{loading ? 'Opening your project…' : 'Project not found'}</h1>
         <Link
           href="/developer/projects"
           className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 dev-btn dev-blue text-[13px] font-medium"
@@ -141,6 +145,7 @@ export default function DeveloperProjectWorkspacePage() {
 
       {/* Scrollable Active Tab Body */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden dev-scroll pr-0.5">
+        {activeTab === 'kickoff' && <KickoffReviewPanel role="developer" projectId={project.id} />}
         {activeTab === 'overview' && (
           <div className="dev-box p-5 flex flex-col gap-4">
             <h2 className="text-[16px] font-bold text-[#101828]">Project Overview</h2>

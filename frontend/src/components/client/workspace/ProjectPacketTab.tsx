@@ -13,12 +13,19 @@ import { useClientWorkspace } from '@/hooks/useClientWorkspace';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { AiReportView } from '@/components/client/ai-workflow/AiReportView';
 
-export function ProjectPacketTab({ project }: { project: ClientProject }) {
+export function ProjectPacketTab({ project, onClarify }: { project: ClientProject; onClarify: () => void }) {
   const { approvePacket, sharePacketWithDeveloper } = useClientWorkspace();
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   if (project.aiWorkflow?.report) {
     return <AiReportView project={project} />;
+  }
+  if (project.aiWorkflow) {
+    return <section className="br-dash-panel p-6">
+      <h2 className="text-xl font-semibold">The current brief needs clarification</h2>
+      <p className="mt-2 text-sm text-slate-600">Review the remaining decisions to finalize this version.</p>
+      <button type="button" className="mt-4 font-semibold text-blue-700 underline" onClick={onClarify}>Open clarification questions</button>
+    </section>;
   }
 
   const pkt = project.packet;

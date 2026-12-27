@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Bookmark,
@@ -33,15 +33,17 @@ import {
   type WorkHistoryEntry,
 } from '@/data/developer-profiles';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
 
 const SAVED_KEY = 'briefresolve_saved_developers_v1';
 
 export default function DeveloperProfilePage() {
   const params = useParams<{ developerId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const developerId = params.developerId;
   const { projects } = useClientWorkspace();
+  const shareableProjects = projects.filter(project => project.aiWorkflow?.report && !project.assignedDeveloperId);
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<FullDeveloperProfile | null>(null);
@@ -260,7 +262,7 @@ export default function DeveloperProfilePage() {
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
-        } = await supabase.auth.getUser();
+        } = await getBrowserWorkspaceUser(supabase);
         if (!user) return;
         const { data } = await supabase
           .from('saved_developers')
@@ -299,7 +301,7 @@ export default function DeveloperProfilePage() {
       const supabase = createSupabaseBrowserClient();
       const {
         data: { user },
-      } = await supabase.auth.getUser();
+      } = await getBrowserWorkspaceUser(supabase);
       if (!user) return;
       if (next) {
         await supabase
@@ -319,47 +321,22 @@ export default function DeveloperProfilePage() {
 
   async function handleSendInvitation(e: React.FormEvent) {
     e.preventDefault();
-    if (!profile || !inviteProjectId) return;
+    if (!profile || !inviteProjectId || inviteSending || profile.isPreviewData) return;
     setInviteSending(true);
     setInviteFeedback(null);
 
-    if (isSupabaseConfigured() && !profile.isPreviewData) {
-      try {
-        const supabase = createSupabaseBrowserClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user) {
-          const { error } = await supabase.from('project_invitations').insert({
-            project_id: inviteProjectId,
-            client_id: user.id,
-            developer_id: profile.id,
-            message: inviteMessage.trim(),
-            status: 'pending',
-          });
-          setInviteSending(false);
-          if (error) {
-            setInviteFeedback(`Could not send invitation: ${error.message}`);
-            return;
-          }
-          setInviteFeedback('Invitation sent (status: Pending developer acceptance).');
-          setInviteMessage('');
-          return;
-        }
-      } catch (err) {
-        setInviteSending(false);
-        setInviteFeedback(
-          err instanceof Error ? err.message : 'Unable to send invitation right now.'
-        );
-        return;
-      }
+    try {
+      const response = await fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: inviteProjectId, developerId: profile.id, message: inviteMessage.trim() }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Could not send the invitation.');
+      setInviteFeedback('Brief sent. Kickoff review opens when the developer accepts.');
+      setInviteMessage('');
+    } catch (error) {
+      setInviteFeedback(error instanceof Error ? error.message : 'Could not send the invitation.');
+    } finally {
+      setInviteSending(false);
     }
-
-    setInviteSending(false);
-    setInviteFeedback(
-      'Preview invitation recorded locally (status: Pending). Run backend/supabase/schema.sql to persist invitations.'
-    );
-    setInviteMessage('');
   }
 
   async function handleStartChat() {
@@ -607,7 +584,8 @@ export default function DeveloperProfilePage() {
                 type="button"
                 onClick={() => {
                   setInviteFeedback(null);
-                  setInviteProjectId(projects[0]?.id ?? '');
+                  const preferredProject = searchParams.get('project');
+                  setInviteProjectId(shareableProjects.find(project => project.id === preferredProject)?.id || shareableProjects[0]?.id || '');
                   setInviteOpen(true);
                 }}
                 className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5"
@@ -946,10 +924,10 @@ export default function DeveloperProfilePage() {
                   className="w-full dev-select"
                   required
                 >
-                  {projects.length === 0 ? (
-                    <option value="">No projects yet</option>
+                  {shareableProjects.length === 0 ? (
+                    <option value="">Finalize a brief to invite a developer</option>
                   ) : (
-                    projects.map((p) => (
+                    shareableProjects.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>

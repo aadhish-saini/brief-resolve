@@ -7,7 +7,8 @@ import {
   INITIAL_CLIENT_PROJECTS,
   INITIAL_CONVERSATIONS,
 } from '@/data/demo-workspace-data';
-import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
+import { createSupabaseBrowserClient, getBrowserWorkspaceUser, isSupabaseConfigured } from '@/lib/supabase/client';
+import { mapAiApiProjectToClientProject, type AiClarifyApiProject } from '@/lib/ai-project-mapper';
 import type {
   AiWorkflowReport,
   ChangeRequestItem,
@@ -50,6 +51,7 @@ const DEFAULT_MARKETPLACE_FILTERS: MarketplaceFilters = {
 interface ClientWorkspaceContextValue {
   user: CurrentClientUser;
   isHydrated: boolean;
+  projectLoadError: string;
   updateProfile: (patch: Partial<Pick<CurrentClientUser, 'fullName' | 'bio'>>) => void;
   projects: ClientProject[];
   developers: DeveloperProfile[];
@@ -143,13 +145,15 @@ function slugify(name: string): string {
 const ClientWorkspaceContext = createContext<ClientWorkspaceContextValue | null>(null);
 
 export function ClientWorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<CurrentClientUser>(DEFAULT_DEMO_USER);
-  const [projects, setProjects] = useState<ClientProject[]>(INITIAL_CLIENT_PROJECTS);
+  const live = isSupabaseConfigured();
+  const [user, setUser] = useState<CurrentClientUser>(live ? { fullName: 'Client', email: '', avatarUrl: null, bio: '', isDemoUser: false } : DEFAULT_DEMO_USER);
+  const [projects, setProjects] = useState<ClientProject[]>(live ? [] : INITIAL_CLIENT_PROJECTS);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [projectLoadError, setProjectLoadError] = useState('');
   const [conversations, setConversations] =
-    useState<ConversationThread[]>(INITIAL_CONVERSATIONS);
+    useState<ConversationThread[]>(live ? [] : INITIAL_CONVERSATIONS);
   const [notifications, setNotifications] =
-    useState<NotificationEntry[]>(INITIAL_CLIENT_NOTIFICATIONS);
+    useState<NotificationEntry[]>(live ? [] : INITIAL_CLIENT_NOTIFICATIONS);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [marketplaceQuery, setMarketplaceQuery] = useState('');
   const [marketplaceFilters, setMarketplaceFilters] = useState<MarketplaceFilters>(
@@ -183,7 +187,7 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
     if (!isSupabaseConfigured()) return;
 
     const supabase = createSupabaseBrowserClient();
-    supabase.auth.getUser().then(({ data }) => {
+    getBrowserWorkspaceUser(supabase).then(({ data }) => {
       const authUser = data.user;
       if (authUser) {
         setUser({
@@ -204,8 +208,26 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
     });
   }, []);
 
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    fetch('/api/ai/clarify?projects=1', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not load your projects.');
+        const items = (payload.projects as AiClarifyApiProject[]).map(project => mapAiApiProjectToClientProject(project, {
+          ownerId: payload.ownerId, actorName: 'Client', persistedTo: 'supabase',
+        }));
+        if (!controller.signal.aborted) setProjects(items);
+      })
+      .catch(error => { if (!controller.signal.aborted) setProjectLoadError(error.message || 'Could not load your projects.'); })
+      .finally(() => { if (!controller.signal.aborted) setIsHydrated(true); });
+    return () => controller.abort();
+  }, [live]);
+
   // Persist demo workspace state locally across page refreshes (never overwrite before reading!)
   useEffect(() => {
+    if (live) return;
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -234,10 +256,10 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
     } finally {
       setIsHydrated(true);
     }
-  }, []);
+  }, [live]);
 
   useEffect(() => {
-    if (!isHydrated) return;
+    if (live || !isHydrated) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
@@ -246,7 +268,7 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
     } catch {
       // Ignore quota errors
     }
-  }, [isHydrated, projects, conversations, notifications]);
+  }, [live, isHydrated, projects, conversations, notifications]);
 
   const updateProfile = useCallback(
     (patch: Partial<Pick<CurrentClientUser, 'fullName' | 'bio'>>) => {
@@ -858,21 +880,9 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
 
   const addAiProject = useCallback(
     (project: ClientProject) => {
-      setProjects((prev) => {
-        const next = [project, ...prev.filter((p) => p.id !== project.id)];
-        // Write synchronously so immediate router.push() / refresh always sees the new project
-        try {
-          window.localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({ projects: next, conversations, notifications })
-          );
-        } catch {
-          // Ignore quota errors
-        }
-        return next;
-      });
+      setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
     },
-    [conversations, notifications]
+    []
   );
 
   const saveAiAnswer = useCallback(
@@ -1028,6 +1038,7 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
         setMarketplaceFacets,
         createProject,
         addAiProject,
+        projectLoadError,
         saveAiAnswer,
         saveAiReport,
         saveProjectInputs,

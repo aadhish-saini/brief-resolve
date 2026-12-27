@@ -37,6 +37,14 @@ const catalogQuestions = [
   ask('Should staff be able to edit product prices themselves?', 'Self-service editing needs protected access and persistent catalog data.', 'Add a protected catalog editor for prices.', 'Keep the price editor outside the first release.', 'Authorized staff can change a price and see the public catalog update.', 'Backend'),
   ask('Should customers see which products are unavailable?', 'Availability affects the catalog and order controls.', 'Show availability and disable ordering for unavailable products.', 'Leave availability controls outside the first release.', 'Unavailable products are visibly marked and cannot start an order.', 'E-commerce'),
 ];
+const hostedCheckoutQuestion = ask(
+  'Should customers complete payment inside the website checkout?',
+  'Online payment is required. This choice determines where customers complete it.',
+  'Collect online payment through the website checkout.',
+  'Keep online payment in scope and direct customers to a hosted payment page.',
+  'A customer can complete payment from the website checkout and see the outcome.',
+  'Payments',
+);
 const bookingQuestions = [
   ask('Should customers choose a specific staff member before picking a time?', 'Staff-specific calendars affect availability.', 'Let customers pick staff before viewing available slots.', 'Offer the next available appointment without choosing staff.', 'The displayed slots belong to the selected staff member.', 'Booking'),
   ask('Should customers receive an email confirmation after a booking?', 'This adds message delivery and a delivery-failure path.', 'Send a booking confirmation email.', 'Show booking confirmation on-screen only.', 'A completed appointment produces an email with the correct date and time.', 'Automation'),
@@ -71,6 +79,8 @@ function standard(source, passages) {
   const booking = /\b(?:book(?:ing|ings)?|appointments?|salon|reservation)\b/i.test(source);
   const topics = catalog ? catalogQuestions : booking ? bookingQuestions : generalQuestions;
   const contactMention = /\bwhats\s?app\b/i.test(source);
+  const onlinePaymentRequired = passages.some(line => !uncertain.test(line) && !/\b(?:no|not|without|exclude|never)\b/i.test(line) &&
+    /\b(?:must pay online|must (?:accept|support|allow) online payments?|(?:require|include|accept|support) online payments?)\b/i.test(line));
   return {
     title: catalog ? 'Storefront project' : booking ? 'Booking project' : 'New software project',
     mode: 'standard',
@@ -78,7 +88,8 @@ function standard(source, passages) {
       title: 'Client requirement ' + (index + 1), evidence: item, acceptance: '',
       skill: /whats\s?app|order|cake|catalog/i.test(item) ? 'E-commerce' : /booking|appointment/i.test(item) ? 'Booking' : 'Frontend',
     })),
-    questions: topics.filter(item => contactMention || !item.prompt.includes('WhatsApp')),
+    questions: topics.filter(item => contactMention || !item.prompt.includes('WhatsApp'))
+      .map(item => onlinePaymentRequired && item === catalogQuestions[2] ? hostedCheckoutQuestion : item),
     assumptions: ['Confirm a delivery timeline and budget with the selected developer before starting work.'],
   };
 }

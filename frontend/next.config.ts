@@ -2,6 +2,13 @@ import type { NextConfig } from 'next';
 import path from 'node:path';
 
 const isProd = process.env.NODE_ENV === 'production';
+const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() || '';
+const clerkDomain = Buffer.from(clerkKey.replace(/^pk_(?:test|live)_/, ''), 'base64').toString('utf8').replace(/\$$/, '');
+const clerkOrigin = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(clerkDomain) ? `https://${clerkDomain}` : '';
+const clerkScripts = clerkOrigin ? ` ${clerkOrigin} https://challenges.cloudflare.com https://*.protect.clerk.com` : '';
+const clerkConnect = clerkOrigin ? ` ${clerkOrigin} https://*.protect.clerk.com:*` : '';
+const clerkFrames = clerkOrigin ? ' https://challenges.cloudflare.com https://*.protect.clerk.com' : '';
+const clerkImages = clerkOrigin ? ' https://img.clerk.com' : '';
 
 // CSP compatible with Next.js 15, Supabase Auth/REST/Realtime/Storage, Google avatars, and hCaptcha
 const cspDirectives = [
@@ -10,12 +17,13 @@ const cspDirectives = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://js.hcaptcha.com https://*.hcaptcha.com" + (isProd ? '' : " 'unsafe-eval'"),
+  "script-src 'self' 'unsafe-inline' https://js.hcaptcha.com https://*.hcaptcha.com" + (isProd ? '' : " 'unsafe-eval'") + clerkScripts,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.hcaptcha.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://*.hcaptcha.com",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://hcaptcha.com https://*.hcaptcha.com",
-  "frame-src 'self' https://newassets.hcaptcha.com https://*.hcaptcha.com",
+  "img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://avatars.githubusercontent.com https://*.hcaptcha.com" + clerkImages,
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://hcaptcha.com https://*.hcaptcha.com" + clerkConnect,
+  "frame-src 'self' https://newassets.hcaptcha.com https://*.hcaptcha.com" + clerkFrames,
+  "worker-src 'self' blob:",
 ].join('; ');
 
 const securityHeaders = [

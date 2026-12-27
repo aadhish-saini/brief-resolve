@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
+import { usesClerk } from '@/lib/auth/provider';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { persistInitialRoleForUser } from '@/lib/supabase/server-auth';
@@ -13,6 +15,10 @@ import { getRoleHomePath, isValidRole } from '@/lib/supabase/roles';
  * - Refuses to overwrite any account that already has a locked role (returns 409).
  */
 export async function POST(request: NextRequest) {
+  if (request.headers.get('sec-fetch-site') === 'cross-site' ||
+      (request.headers.has('origin') && request.headers.get('origin') !== request.nextUrl.origin)) {
+    return NextResponse.json({ ok: false, error: 'Open BriefResolve directly to set up your account.' }, { status: 403 });
+  }
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Authentication is not configured on the server.' },
@@ -35,6 +41,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    if (usesClerk()) return await assignClerkRole(body.role);
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -78,11 +85,11 @@ export async function POST(request: NextRequest) {
       },
       { status: 200 }
     );
-  } catch (err) {
+  } catch {
     return NextResponse.json(
       {
         ok: false,
-        error: err instanceof Error ? err.message : 'Unable to save your role right now.',
+        error: 'Unable to save your role right now. Please try again.',
       },
       { status: 500 }
     );

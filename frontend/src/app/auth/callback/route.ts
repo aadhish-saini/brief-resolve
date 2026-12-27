@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { usesClerk } from '@/lib/auth/provider';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { persistInitialRoleForUser } from '@/lib/supabase/server-auth';
 import {
@@ -28,6 +29,7 @@ function redirectAndClearOAuthCookies(targetUrl: URL): NextResponse {
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
+  if (usesClerk()) return redirectAndClearOAuthCookies(new URL('/login', origin));
   const code = searchParams.get('code');
   const safeNext = getSafeNextPath(searchParams.get('next'));
 
