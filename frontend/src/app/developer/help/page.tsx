@@ -1,7 +1,50 @@
-import Link from 'next/link';
-import { SupportLinks } from '@/components/layout/SupportLinks';
+'use client';
+
+import React, { useState } from 'react';
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  FileText,
+  HelpCircle,
+  Inbox,
+  MessageSquare,
+  Send,
+} from 'lucide-react';
+
+const FAQS = [
+  {
+    q: 'How do project requests work?',
+    a: 'When a client invites you to a project, it appears under Project Requests. Viewing the request details never assigns it automatically — you must click Accept Request to add it to My Projects.',
+  },
+  {
+    q: 'Where do I review project briefs and client requirements?',
+    a: 'Open any project from My Projects and select the Project Brief / Requirements tab inside the workspace. It contains objectives, functional/non-functional requirements, scope, and pending decisions.',
+  },
+  {
+    q: 'How should I handle client change requests?',
+    a: 'Inside the Project Workspace, open the Change Requests tab. You can review the reason for each change, set its status (Under Review, Approved, or Rejected), and post your developer response.',
+  },
+  {
+    q: 'Why do some files say "Storage URL pending"?',
+    a: 'Files in preview workspace mode track metadata only. Once Supabase Storage buckets are connected, verified downloads will link directly to stored assets.',
+  },
+];
 
 export default function DeveloperHelpPage() {
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!subject.trim() || !message.trim()) return;
+    setSubmitted(true);
+    setSubject('');
+    setMessage('');
+  }
+
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-4 overflow-hidden">
       <div className="shrink-0 w-full max-w-[1120px] mx-auto px-0.5">

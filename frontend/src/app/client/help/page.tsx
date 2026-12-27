@@ -1,7 +1,42 @@
-import Link from 'next/link';
-import { SupportLinks } from '@/components/layout/SupportLinks';
+'use client';
+
+import React, { useState } from 'react';
+import { CheckCircle2, ChevronDown, HelpCircle } from 'lucide-react';
+
+const FAQS = [
+  {
+    q: 'How do I create a new project?',
+    a: 'Click "+ Create Project" in the top bar or welcome card, enter a name and raw client message, and BriefResolve opens your dedicated Input Workspace.',
+  },
+  {
+    q: 'What is a Project Packet?',
+    a: 'A Project Packet is the structured, versioned document generated from your inputs and AI clarification answers. It stays traceable to your original messages and tracks client approval.',
+  },
+  {
+    q: 'When does a Project Packet become Verified?',
+    a: 'Only after high-priority clarification questions are resolved and the client explicitly approves the packet. BriefResolve never marks unclarified drafts as Verified.',
+  },
+  {
+    q: 'What happens when a Change Request is approved?',
+    a: 'Approved change requests create a new immutable Packet version rather than overwriting the previous approved version.',
+  },
+];
 
 export default function ClientHelpPage() {
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const [subject, setSubject] = useState('');
+  const [category, setCategory] = useState('Project Packets');
+  const [description, setDescription] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!subject.trim() || !description.trim()) return;
+    setSubmitted(true);
+    setSubject('');
+    setDescription('');
+  }
+
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-[16px] overflow-hidden">
       <div className="shrink-0">
