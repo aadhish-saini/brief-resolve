@@ -18,9 +18,8 @@
 *.p12
 *.pfx
 service-account*.json
-.env.example
 
-# Keep safe environment templates tracked
+# Keep safe environment templates tracked (works at root and in subdirectories)
 !.env.example
 !.env.template
 
@@ -65,18 +64,6 @@ pnpm-debug.log*
 !.vscode/settings.json
 !.vscode/launch.json
 !.vscode/tasks.json
-
-# ------------------------------------------------------------------------------
-# Python-generated files (if present)
-# ------------------------------------------------------------------------------
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.venv/
-venv/
-ENV/
 
 # ------------------------------------------------------------------------------
 # Operating system & local backup/swap files
