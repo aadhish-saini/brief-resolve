@@ -209,11 +209,11 @@ export default function ClientProjectWorkspacePage() {
           />
         )}
         {activeTab === 'packet' && <ProjectPacketTab project={project} onClarify={() => selectTab('clarification')} />}
-        {activeTab === 'scope' && project.aiWorkflow && <ScopeRevisionPanel projectId={project.id} onClarify={() => selectTab('clarification')}
+        {activeTab === 'scope' && project.aiWorkflow && <ScopeRevisionPanel key={project.id} projectId={project.id} onClarify={() => selectTab('clarification')}
           onUpdated={updated => addAiProject(mapAiApiProjectToClientProject(updated, {
             actorName: user.fullName, ownerId: project.aiWorkflow?.ownerId, persistedTo: 'supabase',
           }))} />}
-        {activeTab === 'kickoff' && <KickoffReviewPanel role="client" projectId={project.id} onResolved={() => setRefresh(value => value + 1)} />}
+        {activeTab === 'kickoff' && <KickoffReviewPanel key={project.id} role="client" projectId={project.id} onResolved={() => setRefresh(value => value + 1)} />}
         {activeTab === 'activity' && <ProjectActivityTab project={project} />}
         {activeTab === 'changes' && <ChangeRequestsTab project={project} />}
       </div>

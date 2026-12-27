@@ -160,7 +160,7 @@ export default function DeveloperProjectWorkspacePage() {
 
       {/* Scrollable Active Tab Body */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden dev-scroll pr-0.5">
-        {activeTab === 'kickoff' && <KickoffReviewPanel role="developer" projectId={project.id} />}
+        {activeTab === 'kickoff' && <KickoffReviewPanel key={project.id} role="developer" projectId={project.id} />}
         {activeTab === 'overview' && (
           <div className="dev-box p-4 sm:p-5 flex flex-col gap-4">
             <h2 className="text-[16px] font-bold text-[#101828]">Project Overview</h2>

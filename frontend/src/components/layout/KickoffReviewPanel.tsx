@@ -11,7 +11,7 @@ type Review = { assigned: boolean; revision: number | null; finalized: boolean; 
 export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId: string; role: 'client' | 'developer'; onResolved?: () => void }) {
   const endpoint = `/api/projects/${encodeURIComponent(projectId)}/kickoff`;
   const [review, setReview] = useState<Review | null>(null);
-  const [requirement, setRequirement] = useState('');
+  const [selection, setSelection] = useState<{ index: string; revision: number | null } | null>(null);
   const [question, setQuestion] = useState('');
   const [drafts, setDrafts] = useState<Record<string, { decision: string; resolution: string }>>({});
   const [busy, setBusy] = useState(false);
@@ -20,6 +20,7 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const requestKey = useRef<{ signature: string; id: string } | null>(null);
+  const requirement = selection && selection.revision === review?.revision ? selection.index : '';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,7 +28,7 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
     fetch(endpoint, { cache: 'no-store', signal: controller.signal }).then(async res => {
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error || 'Could not open kickoff review.');
-      setReview(payload);
+      if (!controller.signal.aborted) setReview(payload);
     }).catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -50,18 +51,19 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
 
   async function flag(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!review?.revision || busy || requirement === '') return;
+    if (!review?.revision || busy || loading || requirement === '') return;
     const signature = JSON.stringify([review.revision, requirement, question.trim()]);
     if (requestKey.current?.signature !== signature) requestKey.current = { signature, id: crypto.randomUUID() };
     if (await write('POST', { revision: review.revision, requirement: Number(requirement), requestId: requestKey.current.id, question: question.trim() })) {
       setQuestion('');
+      setSelection(null);
       requestKey.current = null;
     }
   }
 
   async function resolve(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || loading) return;
     const draft = drafts[id];
     if (draft && await write('PATCH', { id, decision: draft.decision, resolution: draft.resolution.trim() })) onResolved?.();
   }
@@ -77,7 +79,7 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
     {review?.assigned && !review.finalized && <p className="mb-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-950">Finalize the current scope before recording kickoff decisions.</p>}
     {role === 'developer' && review?.finalized && review.requirements.length > 0 && <form onSubmit={flag} className="mb-5 grid gap-3 rounded-xl bg-slate-50 p-4">
       <label className="grid gap-1 text-sm font-semibold">Requirement
-        <select value={requirement} onChange={event => setRequirement(event.target.value)} required className="min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
+        <select value={requirement} onChange={event => setSelection({ index: event.target.value, revision: review.revision })} disabled={busy || loading} required className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal">
           <option value="">Select a requirement</option>{review.requirements.map((item, index) => <option key={index} value={index}>{item.title} · {item.evidence.slice(0, 72)}</option>)}
         </select>
       </label>
@@ -85,7 +87,7 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
       <label className="grid gap-1 text-sm font-semibold">Yes or no question
         <textarea rows={2} required minLength={5} maxLength={350} placeholder="Should same-day pickup be available?" value={question} onChange={event => setQuestion(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal" />
       </label>
-      <button type="submit" disabled={busy || loading} className="inline-flex min-h-10 w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
+      <button type="submit" disabled={busy || loading || requirement === ''} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
         {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}Send blocker
       </button>
     </form>}

@@ -27,6 +27,8 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [requiresReload, setRequiresReload] = useState(false);
+  const [unsavedDraft, setUnsavedDraft] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -45,9 +47,10 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
       if (controller.signal.aborted) return;
       const allowAi = Boolean(availability?.aiAvailable);
       setData(value);
-      setSource(current => current || value.project.source);
+      setSource(value.project.source);
       setAiAvailable(allowAi);
       setMode(allowAi ? value.project.analysis.mode : 'standard');
+      setRequiresReload(false);
     }).catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -55,7 +58,7 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!data || busy) return;
+    if (!data || busy || loading || requiresReload) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -63,14 +66,23 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revision: data.project.rev, source, mode }) });
       const next = await response.json();
+      if (response.status === 409) setRequiresReload(true);
       if (!response.ok) throw new Error(next.error || 'Could not save the scope revision.');
       setData(next);
       setSource(next.project.source);
+      setUnsavedDraft(null);
       onUpdated(next.project);
       setNotice('Scope revision saved. Review the updated decisions before finalizing the brief.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save your revision. Your edits are still here.');
     } finally { setBusy(false); }
+  }
+
+  function reloadSavedScope() {
+    if (busy || loading) return;
+    if (data && source !== data.project.source) setUnsavedDraft(source);
+    setNotice('');
+    setRetry(value => value + 1);
   }
 
   const latest = data?.revisions[0];
@@ -82,9 +94,16 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
     </div>
     {loading && <p role="status" className="text-sm text-slate-600">Loading scope history…</p>}
     {error && <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
-      {error} <button type="button" className="ml-2 font-semibold underline" onClick={() => setRetry(value => value + 1)}>Reload saved scope</button>
+      {error} <button type="button" disabled={busy || loading} className="ml-2 font-semibold underline disabled:opacity-50" onClick={reloadSavedScope}>Reload saved scope</button>
     </div>}
     {notice && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{notice}</p>}
+    {unsavedDraft !== null && !loading && !requiresReload && !error && (
+      <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+        <p role="status">The editor shows the saved request. Review it before restoring your unsaved edits.</p>
+        <button type="button" disabled={busy} className="mt-1 min-h-11 font-semibold underline"
+          onClick={() => { setSource(unsavedDraft); setUnsavedDraft(null); }}>Restore my edits</button>
+      </div>
+    )}
     {data && <form onSubmit={save} className="grid gap-3">
       <label htmlFor="scope-source" className="text-sm font-semibold text-slate-900">Revised project request</label>
       <textarea id="scope-source" rows={6} minLength={3} maxLength={6000} required disabled={busy || loading} value={source}
@@ -97,7 +116,7 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
           </select>
         </label>
         <button className="br-dash-primary-btn inline-flex min-h-10 items-center gap-2 px-4 text-sm font-semibold disabled:opacity-50" type="submit"
-          disabled={busy || loading || (source.trim() === data.project.source && mode === data.project.analysis.mode)}>
+          disabled={busy || loading || requiresReload || (source.trim() === data.project.source && mode === data.project.analysis.mode)}>
           {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}{busy ? 'Checking scope…' : 'Save scope revision'}
         </button>
       </div>

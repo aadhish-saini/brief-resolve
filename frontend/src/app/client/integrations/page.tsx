@@ -108,7 +108,7 @@ export default function IntegrationsPage() {
       <ol className="mt-3 list-decimal space-y-2 pl-6">
         <li>Import the collection and enter your app URL and API key in its variables.</li>
         <li>Run Create bakery brief. The response includes confirmed requirements, source quotes, and open questions.</li>
-        <li>Run Finalize bakery brief. Change <code>onlinePayment</code> from <code>yes</code> to <code>no</code> and start a new brief with a new idempotency key to see the scope change.</li>
+        <li>Run Answer and finalize, then Replay creation to verify the same brief is returned. Change <code>onlinePayment</code> from <code>yes</code> to <code>no</code> and run the collection again to compare the checkout scope.</li>
       </ol>
     </section>
   </div>;

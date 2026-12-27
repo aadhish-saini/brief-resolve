@@ -2,33 +2,42 @@
   "info": {
     "name": "BriefResolve • Bakery intake",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Run Create and Finalize in order. To demonstrate the other checkout outcome, change onlinePayment, clear idempotencyKey, and run both again. Keep apiKey in a local environment."
+    "description": "Set apiKey in a local Postman environment. Run Create, Finalize, Fetch, and Replay. Each Create starts a fresh brief. Replay reuses the same request and idempotency key. Change onlinePayment to no and run the collection again to compare checkout decisions."
   },
   "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{apiKey}}", "type": "string" }] },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:3002" },
+    { "key": "baseUrl", "value": "https://frontend-kappa-beryl-61.vercel.app" },
     { "key": "apiKey", "value": "" },
     { "key": "onlinePayment", "value": "yes" },
     { "key": "idempotencyKey", "value": "" },
     { "key": "briefId", "value": "" },
-    { "key": "answerBody", "value": "" }
+    { "key": "answerBody", "value": "" },
+    { "key": "bakeryRequest", "value": "{\"title\":\"Local bakery website\",\"source\":\"Build a website for our bakery. Customers can browse cakes. Customers will order on WhatsApp. Customers can pick up orders at the shop. We might add online payments.\",\"mode\":\"standard\"}" }
   ],
   "item": [
     {
       "name": "1. Create bakery brief",
       "event": [
-        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if (!pm.collectionVariables.get('idempotencyKey')) pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));" ] } },
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "pm.collectionVariables.unset('briefId');",
+          "pm.collectionVariables.unset('answerBody');",
+          "pm.collectionVariables.set('idempotencyKey', pm.variables.replaceIn('{{$guid}}'));"
+        ] } },
         { "listen": "test", "script": { "type": "text/javascript", "exec": [
-          "pm.test('Brief is saved with evidence and questions', () => pm.expect([200, 201]).to.include(pm.response.code));",
+          "pm.test('A new brief is saved', () => pm.response.to.have.status(201));",
+          "if (pm.response.code !== 201) { pm.execution.setNextRequest(null); return; }",
           "const brief = pm.response.json().brief;",
-          "pm.expect(brief.confirmedRequirements.every(item => brief.source.includes(item.evidence))).to.equal(true);",
+          "pm.test('Confirmed requirements quote the source', () => {",
+          "  pm.expect(brief.confirmedRequirements.length).to.be.greaterThan(0);",
+          "  pm.expect(brief.confirmedRequirements.every(item => brief.source.includes(item.evidence))).to.equal(true);",
+          "});",
           "pm.collectionVariables.set('briefId', brief.id);",
           "const answers = Object.fromEntries(brief.questions.map(item => [item.id, /pay online at launch/i.test(item.prompt) ? pm.variables.get('onlinePayment') : 'yes']));",
           "pm.collectionVariables.set('answerBody', JSON.stringify({ revision: brief.revision, answers, finalize: true }));"
         ] } }
       ],
       "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
-        "url": "{{baseUrl}}/api/v1/briefs", "body": { "mode": "raw", "raw": "{\n  \"title\": \"Local bakery website\",\n  \"source\": \"Build a website for our bakery. Customers can browse cakes. Customers will order on WhatsApp. Customers can pick up orders at the shop. We might add online payments.\",\n  \"mode\": \"standard\"\n}" } }
+        "url": "{{baseUrl}}/api/v1/briefs", "body": { "mode": "raw", "raw": "{{bakeryRequest}}" } }
     },
     {
       "name": "2. Answer and finalize bakery brief",
@@ -37,11 +46,25 @@
         "  pm.response.to.have.status(200);",
         "  const brief = pm.response.json().brief;",
         "  pm.expect(brief.status).to.equal('finalized');",
-        "  pm.expect(brief.report.decisions.find(item => /pay online at launch/i.test(item.prompt)).answer).to.equal(pm.variables.get('onlinePayment'));",
+        "  const checkout = brief.report.decisions.find(item => /pay online at launch/i.test(item.prompt));",
+        "  const choice = pm.variables.get('onlinePayment');",
+        "  pm.expect(checkout.answer).to.equal(choice);",
+        "  pm.expect(checkout.scope).to.match(choice === 'yes' ? /include online checkout/i : /outside the first release/i);",
         "});"
       ] } }],
       "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/v1/briefs/{{briefId}}/answers", "body": { "mode": "raw", "raw": "{{answerBody}}" } }
     },
-    { "name": "3. Fetch the saved brief", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/briefs/{{briefId}}" } }
+    { "name": "3. Fetch the saved brief", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/briefs/{{briefId}}" } },
+    {
+      "name": "4. Replay creation without a duplicate",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Replay returns the same saved brief', () => {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().brief.id).to.equal(pm.collectionVariables.get('briefId'));",
+        "});"
+      ] } }],
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }],
+        "url": "{{baseUrl}}/api/v1/briefs", "body": { "mode": "raw", "raw": "{{bakeryRequest}}" } }
+    }
   ]
 }
