@@ -69,7 +69,6 @@ const sections: LegalSection[] = [
 ];
 
 export default function TermsPage() {
-<<<<<<< HEAD
   return (
     <LegalPageLayout
       title="Terms & Conditions"
@@ -79,7 +78,4 @@ export default function TermsPage() {
       sections={SECTIONS}
     />
   );
-=======
-  return <LegalPageLayout title="Terms & Conditions" description="What to expect when you use BriefResolve and what we ask of you." lastUpdated="27 December 2026" activeDoc="terms" sections={sections} />;
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 }

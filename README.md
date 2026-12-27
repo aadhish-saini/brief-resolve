@@ -33,7 +33,6 @@ The Next.js workspace and versioned API share the same TypeScript service and Po
 
 ## Verification and roadmap
 
-<<<<<<< HEAD
 ## O. Environment Variables
 
 Create `frontend/.env.local` using these placeholders (do **not** commit real keys):
@@ -230,6 +229,3 @@ The following features have been selectively integrated while preserving all exi
 2. Apply `backend/supabase/migrations/20261228_brief_workflow.sql` **coordinated with deploying the updated frontend/API routes** (revokes direct `authenticated` write grants on `ai_clarification_projects` and `project_invitations` in favor of `service_role` RPCs).
 3. Ensure `SUPABASE_SECRET_KEY` (server-only) is configured in `.env.local` and Vercel.
 4. See [docs/round3-verification.md](docs/round3-verification.md) for the QA walkthrough and `frontend/scripts/verify-release.mjs` for deployment probing.
-=======
-Run `npm test` and `npm run type-check` from `frontend/`. Use the [Round 3 walkthrough](docs/round3-verification.md) to verify the three commitments with separate client and developer accounts. The post-event roadmap prioritizes event notifications for integration partners, organization-owned keys, and a revision export for agency records.
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836

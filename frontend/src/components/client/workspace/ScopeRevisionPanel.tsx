@@ -90,11 +90,7 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
     <div className="flex items-start gap-3">
       <GitCompareArrows className="mt-1 shrink-0 text-blue-700" size={22} aria-hidden />
       <div><h2 className="text-xl font-semibold text-slate-900">Scope change tracker</h2>
-<<<<<<< HEAD
         <p className="mt-1 text-sm text-slate-600">Update the original request and see which decisions need another look. Automatic change grouping uses deterministic keyword and text-overlap rules — always review the diff before finalizing.</p></div>
-=======
-        <p className="mt-1 text-sm text-slate-600">Update the original request and see which decisions need another look.</p></div>
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
     </div>
     {loading && <p role="status" className="text-sm text-slate-600">Loading scope history…</p>}
     {error && <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">

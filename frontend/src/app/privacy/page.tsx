@@ -70,7 +70,6 @@ const sections: LegalSection[] = [
 ];
 
 export default function PrivacyPage() {
-<<<<<<< HEAD
   return (
     <LegalPageLayout
       title="Privacy Policy"
@@ -80,7 +79,4 @@ export default function PrivacyPage() {
       sections={SECTIONS}
     />
   );
-=======
-  return <LegalPageLayout title="Privacy Policy" description="What happens to your account information and project content when you use BriefResolve." lastUpdated="27 December 2026" activeDoc="privacy" sections={sections} />;
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 }

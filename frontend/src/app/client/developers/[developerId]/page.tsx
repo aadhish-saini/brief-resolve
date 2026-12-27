@@ -46,13 +46,7 @@ export default function DeveloperProfilePage() {
   const searchParams = useSearchParams();
   const developerId = params.developerId;
   const { projects } = useClientWorkspace();
-<<<<<<< HEAD
   const preselectedProjectId = searchParams.get('project') || '';
-=======
-  const shareableProjects = projects.filter(project =>
-    UUID_REGEX.test(project.id) && project.aiWorkflow?.report && !project.assignedDeveloperId
-  );
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<FullDeveloperProfile | null>(null);
@@ -69,7 +63,6 @@ export default function DeveloperProfilePage() {
     null
   );
 
-<<<<<<< HEAD
   // Load real Supabase projects (with valid UUIDs) for live developer invitations
   async function fetchRemoteProjects() {
     if (!isSupabaseConfigured()) return [];
@@ -119,8 +112,6 @@ export default function DeveloperProfilePage() {
       : localUuidProjects
     : projects.map((p) => ({ id: p.id, name: p.name }));
 
-=======
->>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   // Detailed Portfolio modal + screenshot gallery carousel
   const [activeProject, setActiveProject] = useState<PortfolioProjectItem | null>(null);
   const [slideIdx, setSlideIdx] = useState(0);
