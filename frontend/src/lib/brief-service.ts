@@ -8,7 +8,10 @@ import { projectRequestLength } from '@/lib/model.mjs';
 import { apiError, type ApiErrorCode } from '@/lib/security/errors';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
+<<<<<<< HEAD
 import { getSupabaseAdminConfig } from '@/lib/supabase/env';
+=======
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 import type { AiWorkflowAnalysis, AiWorkflowReport } from '@/types/workspace';
 
 type Answers = Record<string, 'yes' | 'no'>;
@@ -39,6 +42,7 @@ export const digest = (value: string) => createHash('sha256').update(value).dige
 const hashJson = (value: unknown) => digest(JSON.stringify(value));
 
 export function briefAdmin() {
+<<<<<<< HEAD
   if (!isSupabaseAdminConfigured()) {
     try {
       getSupabaseAdminConfig();
@@ -47,6 +51,9 @@ export function briefAdmin() {
     }
     throw new RequestError(503, 'Brief storage is being configured. Try again after setup.');
   }
+=======
+  if (!isSupabaseAdminConfigured()) throw new RequestError(503, 'Brief storage is being configured. Try again after setup.');
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   return createSupabaseAdminClient();
 }
 

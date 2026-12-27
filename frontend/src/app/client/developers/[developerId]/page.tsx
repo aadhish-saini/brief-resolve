@@ -40,18 +40,19 @@ import { SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 const SAVED_KEY = 'briefresolve_saved_developers_v1';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-interface RemoteProjectOption {
-  id: string;
-  name: string;
-}
-
 export default function DeveloperProfilePage() {
   const params = useParams<{ developerId: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
   const developerId = params.developerId;
   const { projects } = useClientWorkspace();
+<<<<<<< HEAD
   const preselectedProjectId = searchParams.get('project') || '';
+=======
+  const shareableProjects = projects.filter(project =>
+    UUID_REGEX.test(project.id) && project.aiWorkflow?.report && !project.assignedDeveloperId
+  );
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<FullDeveloperProfile | null>(null);
@@ -61,9 +62,6 @@ export default function DeveloperProfilePage() {
 
   // Invite modal state (creates a pending invitation; never auto-assigns without acceptance)
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [remoteProjects, setRemoteProjects] = useState<RemoteProjectOption[]>([]);
-  const [remoteProjectsLoading, setRemoteProjectsLoading] = useState(false);
-  const [remoteProjectsLoaded, setRemoteProjectsLoaded] = useState(false);
   const [inviteProjectId, setInviteProjectId] = useState('');
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviteSending, setInviteSending] = useState(false);
@@ -71,6 +69,7 @@ export default function DeveloperProfilePage() {
     null
   );
 
+<<<<<<< HEAD
   // Load real Supabase projects (with valid UUIDs) for live developer invitations
   async function fetchRemoteProjects() {
     if (!isSupabaseConfigured()) return [];
@@ -120,6 +119,8 @@ export default function DeveloperProfilePage() {
       : localUuidProjects
     : projects.map((p) => ({ id: p.id, name: p.name }));
 
+=======
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   // Detailed Portfolio modal + screenshot gallery carousel
   const [activeProject, setActiveProject] = useState<PortfolioProjectItem | null>(null);
   const [slideIdx, setSlideIdx] = useState(0);
@@ -383,74 +384,25 @@ export default function DeveloperProfilePage() {
 
   async function handleSendInvitation(e: React.FormEvent) {
     e.preventDefault();
-    if (!profile || !inviteProjectId) return;
+    if (!profile || !inviteProjectId || inviteSending || profile.isPreviewData) return;
     setInviteSending(true);
     setInviteFeedback(null);
 
-    if (isSupabaseConfigured() && !profile.isPreviewData) {
-      if (!UUID_REGEX.test(inviteProjectId)) {
-        setInviteSending(false);
-        setInviteFeedback({
-          tone: 'err',
-          text: 'This project is stored locally only and does not have a valid Supabase UUID. Create a new project saved to Supabase before sending an invitation.',
-        });
-        return;
-      }
-
-      if (!UUID_REGEX.test(profile.id)) {
-        setInviteSending(false);
-        setInviteFeedback({
-          tone: 'err',
-          text: 'This developer account does not have a valid Supabase user ID.',
-        });
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/requests', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projectId: inviteProjectId,
-            developerId: profile.id,
-            message: inviteMessage.trim(),
-          }),
-        });
-        const payload = (await res.json().catch(() => ({}))) as {
-          ok?: boolean;
-          error?: string;
-        };
-
-        setInviteSending(false);
-        if (!res.ok || !payload.ok) {
-          setInviteFeedback({
-            tone: 'err',
-            text: `Could not send invitation: ${payload.error || 'Request failed.'}`,
-          });
-          return;
-        }
-        setInviteFeedback({
-          tone: 'ok',
-          text: 'Invitation sent (status: Pending developer acceptance).',
-        });
-        setInviteMessage('');
-        return;
-      } catch (err) {
-        setInviteSending(false);
-        setInviteFeedback({
-          tone: 'err',
-          text: err instanceof Error ? err.message : 'Unable to send invitation right now.',
-        });
-        return;
-      }
+    try {
+      const response = await fetch('/api/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId: inviteProjectId, developerId: profile.id, message: inviteMessage.trim() }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Could not send the invitation.');
+      setInviteFeedback({ tone: 'ok', text: 'Brief sent. Kickoff review opens when the developer accepts.' });
+      setInviteMessage('');
+    } catch (error) {
+      setInviteFeedback({ tone: 'err', text: error instanceof Error ? error.message : 'Could not send the invitation.' });
+    } finally {
+      setInviteSending(false);
     }
-
-    setInviteSending(false);
-    setInviteFeedback({
-      tone: 'ok',
-      text: 'Preview invitation recorded locally (status: Pending). Run backend/supabase/schema.sql to persist invitations.',
-    });
-    setInviteMessage('');
   }
 
   async function handleStartChat() {
@@ -721,22 +673,9 @@ export default function DeveloperProfilePage() {
                 type="button"
                 onClick={() => {
                   setInviteFeedback(null);
+                  const preferredProject = searchParams.get('project');
+                  setInviteProjectId(shareableProjects.find(project => project.id === preferredProject)?.id || shareableProjects[0]?.id || '');
                   setInviteOpen(true);
-                  const initialList = isLiveMode
-                    ? remoteProjects.length > 0
-                      ? remoteProjects
-                      : localUuidProjects
-                    : projects;
-                  setInviteProjectId(initialList[0]?.id ?? '');
-                  if (isLiveMode) {
-                    void fetchRemoteProjects().then((loaded) => {
-                      if (loaded.length > 0) {
-                        setInviteProjectId((cur) =>
-                          loaded.some((p) => p.id === cur) ? cur : loaded[0].id
-                        );
-                      }
-                    });
-                  }
                 }}
                 className="dev-btn dev-blue h-10 px-4 text-[13px] font-medium inline-flex items-center gap-1.5"
               >
@@ -1065,45 +1004,24 @@ export default function DeveloperProfilePage() {
 
             <form onSubmit={handleSendInvitation} className="flex flex-col gap-3.5">
               <div>
-                <label className="block text-[12.5px] font-medium text-[#172B4D] mb-1">
-                  Select Project
+                <label htmlFor="invite-project" className="block text-[12.5px] font-medium text-[#172B4D] mb-1">
+                  Select project
                 </label>
                 <select
+                  id="invite-project"
                   value={inviteProjectId}
                   onChange={(e) => setInviteProjectId(e.target.value)}
                   className="w-full dev-select"
-                  disabled={remoteProjectsLoading && selectableProjects.length === 0}
+                  disabled={shareableProjects.length === 0}
                   required
                 >
-                  {selectableProjects.length === 0 ? (
-                    <option value="">
-                      {remoteProjectsLoading
-                        ? 'Loading projects...'
-                        : 'No synced Supabase projects yet'}
-                    </option>
-                  ) : (
-                    selectableProjects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))
-                  )}
-                  {isLiveMode &&
-                    localOnlyProjects.map((p) => (
-                      <option key={p.id} value={p.id} disabled>
-                        {p.name} (local only — not synced)
-                      </option>
-                    ))}
+                  {shareableProjects.length ? shareableProjects.map(project => (
+                    <option key={project.id} value={project.id}>{project.name}</option>
+                  )) : <option value="">No shareable briefs</option>}
                 </select>
-                {isLiveMode &&
-                  remoteProjectsLoaded &&
-                  selectableProjects.length === 0 &&
-                  localOnlyProjects.length > 0 && (
-                    <p className="mt-1.5 text-[12px] text-[#b54708]">
-                      Your existing project(s) were saved locally without a Supabase UUID. Create a
-                      project after applying the database schema to send live invitations.
-                    </p>
-                  )}
+                {!shareableProjects.length && (
+                  <p className="mt-2 text-sm text-slate-600">Finalize a brief in My Projects before sending an invitation.</p>
+                )}
               </div>
 
               <div>
@@ -1112,6 +1030,7 @@ export default function DeveloperProfilePage() {
                 </label>
                 <textarea
                   rows={3}
+                  maxLength={500}
                   value={inviteMessage}
                   onChange={(e) => setInviteMessage(e.target.value)}
                   placeholder="Share project scope highlights, target timeline, and why they're a good fit..."
@@ -1149,7 +1068,7 @@ export default function DeveloperProfilePage() {
                   type="submit"
                   disabled={
                     inviteSending ||
-                    selectableProjects.length === 0 ||
+                    shareableProjects.length === 0 ||
                     !inviteProjectId
                   }
                   className="dev-btn dev-blue h-9 px-4 text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60"

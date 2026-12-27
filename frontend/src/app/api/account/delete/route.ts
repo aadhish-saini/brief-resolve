@@ -4,9 +4,13 @@ import { usesClerk } from '@/lib/auth/provider';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
+<<<<<<< HEAD
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
+=======
+import { usesClerk } from '@/lib/auth/provider';
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 
 /**
  * Permanently deletes the currently authenticated user's account.
@@ -23,6 +27,7 @@ export const runtime = 'nodejs';
  * - Enforces same-origin CSRF check and strict auth rate limiting.
  */
 export async function DELETE(request: NextRequest) {
+<<<<<<< HEAD
   if (
     request.headers.get('sec-fetch-site') === 'cross-site' ||
     (request.headers.has('origin') && request.headers.get('origin') !== request.nextUrl.origin)
@@ -33,6 +38,11 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
+=======
+  if (usesClerk()) {
+    return NextResponse.json({ ok: false, error: 'Manage your Clerk sign-in from Account Settings.' }, { status: 400 });
+  }
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { ok: false, error: 'Authentication is not configured on the server.' },

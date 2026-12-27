@@ -5,8 +5,9 @@ import { teamCredits } from '../src/lib/team-credits.mjs';
 
 const uuidSchema = z.string().uuid('Invalid identifier format.');
 
-test('teamCredits uses CritCodes as the team name', () => {
-  assert.equal(teamCredits.teamName, 'CritCodes');
+test('the footer uses the registered team name and displays all five members', () => {
+  assert.equal(teamCredits.teamName, 'CodeWarriors');
+  assert.equal(teamCredits.members.length, 5);
 });
 
 test('invitation UUID validation rejects local proj- IDs and accepts valid UUIDs', () => {

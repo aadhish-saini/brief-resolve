@@ -1,9 +1,14 @@
 import 'server-only';
 import { auth, currentUser } from '@clerk/nextjs/server';
+<<<<<<< HEAD
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+=======
+import { NextResponse } from 'next/server';
+import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 import { getRoleHomePath, isValidRole, type UserRole } from '@/lib/supabase/roles';
 
 export async function assignClerkRole(role: UserRole) {
@@ -26,6 +31,7 @@ export async function assignClerkRole(role: UserRole) {
   }).single<{ role: unknown; existing: boolean }>();
   if (error || !isValidRole(data?.role)) {
     const status = error?.code === 'PT409' ? 409 : error?.code === 'PT403' ? 403 : 503;
+<<<<<<< HEAD
     return NextResponse.json({
       ok: false,
       code: error?.code === 'PT409' ? 'EXISTING_PROFILE_LINK_REQUIRED' : undefined,
@@ -109,3 +115,9 @@ export async function linkClerkToExistingSupabaseAccount(existingPassword: strin
     redirectPath: getRoleHomePath(data.role),
   });
 }
+=======
+    return NextResponse.json({ ok: false, error: status === 503 ? 'Account setup is temporarily unavailable.' : error?.message }, { status });
+  }
+  return NextResponse.json({ ok: true, role: data.role, alreadyAssigned: data.existing, redirectPath: getRoleHomePath(data.role) });
+}
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836

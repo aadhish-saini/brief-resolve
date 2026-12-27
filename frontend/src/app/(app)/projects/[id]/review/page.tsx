@@ -1,21 +1,8 @@
-import { RoutePlaceholder } from '@/components/ui/RoutePlaceholder';
+import { redirect } from 'next/navigation';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
-interface ReviewPageProps {
-  params: Promise<{ id: string }>;
-}
-
-export default async function ReviewPage({ params }: ReviewPageProps) {
+export default async function ProjectEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <RoutePlaceholder
-      eyebrow="Human Approval"
-      title="Requirements Review"
-      description="Scaffold route where the project lead edits, verifies, and signs off on proposed requirements before generating client questions."
-      routePath={`/projects/${id}/review`}
-      backLabel="AI Analysis"
-      backHref={`/projects/${id}/analysis`}
-      nextStepLabel="Clarification Questions"
-      nextStepHref={`/projects/${id}/questions`}
-    />
-  );
+  if (!uuidSchema.safeParse(id).success) redirect('/client/projects');
+  redirect(`/client/projects/${id}?tab=packet`);
 }

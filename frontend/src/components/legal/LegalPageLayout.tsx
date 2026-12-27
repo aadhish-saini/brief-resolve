@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { SiteFooter } from '@/components/layout/SiteFooter';
 
 export interface LegalSection {
   id: string;
@@ -43,12 +44,13 @@ export function LegalPageLayout({
           className="max-w-[950px] mx-auto px-3 sm:px-4 h-[56px] flex items-center justify-between gap-3 rounded-[15px] border border-[#ecf0f5] bg-[#fffffff5] backdrop-blur-md"
           style={{ boxShadow: '0 6px 24px #172b4d14' }}
         >
-          <BrandLogo href="/" />
+          <BrandLogo href="/" size="sm" />
 
           <nav aria-label="Legal navigation" className="flex items-center gap-0.5 sm:gap-2 text-[12.5px] sm:text-[13px] font-bold shrink-0">
             <Link
               href="/terms"
-              className={`px-2 sm:px-3 py-1.5 rounded-[9px] transition-colors ${
+              aria-current={activeDoc === 'terms' ? 'page' : undefined}
+              className={`inline-flex min-h-11 items-center px-1.5 sm:px-3 rounded-[9px] transition-colors ${
                 activeDoc === 'terms'
                   ? 'bg-[#eff6ff] text-[#2563eb]'
                   : 'text-[#465873] hover:text-[#2563eb] hover:bg-[#f6f9fe]'
@@ -58,7 +60,8 @@ export function LegalPageLayout({
             </Link>
             <Link
               href="/privacy"
-              className={`px-2 sm:px-3 py-1.5 rounded-[9px] transition-colors ${
+              aria-current={activeDoc === 'privacy' ? 'page' : undefined}
+              className={`inline-flex min-h-11 items-center px-1.5 sm:px-3 rounded-[9px] transition-colors ${
                 activeDoc === 'privacy'
                   ? 'bg-[#eff6ff] text-[#2563eb]'
                   : 'text-[#465873] hover:text-[#2563eb] hover:bg-[#f6f9fe]'
@@ -67,7 +70,7 @@ export function LegalPageLayout({
               Privacy
             </Link>
             <Link
-              href="/?auth=signup"
+              href="/register"
               className="hidden sm:inline-flex items-center justify-center h-[38px] px-3.5 rounded-[10px] bg-[#172b4d] hover:bg-[#1d4ed8] text-white text-[13px] font-bold transition-colors whitespace-nowrap"
             >
               Get started
@@ -79,11 +82,11 @@ export function LegalPageLayout({
       {/* Main Legal Content */}
       <main className="flex-1 w-full max-w-[860px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <Link
-          href="/?auth=signup"
-          className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#1c57c3] hover:text-[#1d4ed8] hover:underline mb-5"
+          href="/"
+          className="inline-flex min-h-11 items-center gap-1.5 text-[13.5px] font-semibold text-[#1c57c3] hover:text-[#1d4ed8] hover:underline mb-3"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Get Started
+          Back to BriefResolve
         </Link>
 
         <article
@@ -97,13 +100,10 @@ export function LegalPageLayout({
               background: 'radial-gradient(ellipse 65% 110% at 50% 0%, #eff6ff 0%, #ffffff 78%)',
             }}
           >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eefbf8] border border-[#0f766e]/20 text-[#0f766e] px-3 py-1 text-[12px] font-semibold mb-4">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Last Updated: {lastUpdated}
-            </span>
             <h1 className="font-display text-[28px] sm:text-[38px] font-bold tracking-[-0.036em] leading-[1.12] text-[#172b4d]">
               {title}
             </h1>
+            <p className="mt-2 text-sm font-medium text-[#53647b]">Last updated {lastUpdated}</p>
             <p className="mt-3 text-[15px] sm:text-[16px] leading-[1.6] text-[#53647b] max-w-[64ch]">
               {description}
             </p>
@@ -122,7 +122,7 @@ export function LegalPageLayout({
                 <li key={s.id}>
                   <a
                     href={`#${s.id}`}
-                    className="text-[#465873] hover:text-[#2563eb] transition-colors"
+                    className="inline-flex min-h-10 items-center text-[#465873] hover:text-[#2563eb] hover:underline transition-colors"
                   >
                     <span className="text-[#2563eb] font-bold mr-1.5 tabular-nums">
                       {s.number}.
@@ -142,7 +142,7 @@ export function LegalPageLayout({
                   <span className="text-[#2563eb] tabular-nums">{s.number}.</span>
                   <span>{s.title}</span>
                 </h2>
-                <div className="space-y-3 text-[14.5px] sm:text-[15px] leading-[1.68] text-[#53647b]">
+                <div className="space-y-3 text-[14.5px] sm:text-[15px] leading-[1.68] text-[#53647b] [&_a]:text-blue-800 [&_a]:underline [&_a]:underline-offset-2">
                   {s.content}
                 </div>
               </section>
@@ -150,24 +150,8 @@ export function LegalPageLayout({
           </div>
         </article>
 
-        {/* Footer matching Landing Page .team-footer tokens */}
-        <footer className="mt-8 pt-4 border-t border-[#dce5ef] flex flex-wrap items-center justify-between gap-4 text-[13px] text-[#53647b]">
-          <p>
-            <strong className="text-[#172b4d]">BriefResolve</strong> — [Company Legal Name]
-          </p>
-          <div className="flex flex-wrap items-center gap-4 font-semibold">
-            <Link href="/terms" className="hover:text-[#1d4ed8] transition-colors">
-              Terms &amp; Conditions
-            </Link>
-            <Link href="/privacy" className="hover:text-[#1d4ed8] transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/" className="hover:text-[#1d4ed8] transition-colors">
-              Home
-            </Link>
-          </div>
-        </footer>
       </main>
+      <SiteFooter />
     </div>
   );
 }

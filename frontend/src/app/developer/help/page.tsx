@@ -1,51 +1,9 @@
-'use client';
-
-import React, { useState } from 'react';
-import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  FileText,
-  HelpCircle,
-  Inbox,
-  MessageSquare,
-  Send,
-} from 'lucide-react';
-
-const FAQS = [
-  {
-    q: 'How do project requests work?',
-    a: 'When a client invites you to a project, it appears under Project Requests. Viewing the request details never assigns it automatically — you must click Accept Request to add it to My Projects.',
-  },
-  {
-    q: 'Where do I review project briefs and client requirements?',
-    a: 'Open any project from My Projects and select the Project Brief / Requirements tab inside the workspace. It contains objectives, functional/non-functional requirements, scope, and pending decisions.',
-  },
-  {
-    q: 'How should I handle client change requests?',
-    a: 'Inside the Project Workspace, open the Change Requests tab. You can review the reason for each change, set its status (Under Review, Approved, or Rejected), and post your developer response.',
-  },
-  {
-    q: 'Why do some files say "Storage URL pending"?',
-    a: 'Files in preview workspace mode track metadata only. Once Supabase Storage buckets are connected, verified downloads will link directly to stored assets.',
-  },
-];
+import Link from 'next/link';
+import { SupportLinks } from '@/components/layout/SupportLinks';
 
 export default function DeveloperHelpPage() {
-  const [openIdx, setOpenIdx] = useState<number | null>(0);
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!subject.trim() || !message.trim()) return;
-    setSubmitted(true);
-    setSubject('');
-    setMessage('');
-  }
-
   return (
+<<<<<<< HEAD
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-4 overflow-hidden">
       <div className="shrink-0 w-full max-w-[1120px] mx-auto px-0.5">
         <h1 className="text-[24px] xl:text-[31px] leading-[1.15] font-bold text-[#101828]">
@@ -204,6 +162,20 @@ export default function DeveloperHelpPage() {
             </section>
           </div>
         </div>
+=======
+    <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-5">
+      <div className="mx-auto grid max-w-4xl gap-5">
+        <h1 className="text-2xl font-bold">Developer help</h1>
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
+          <h2 className="text-lg font-bold">Review a project before kickoff</h2>
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-700">
+            <li>Add your skills and availability on your <Link href="/developer/profile" className="font-semibold text-blue-800 underline">developer profile</Link>.</li>
+            <li>Review the brief under <Link href="/developer/requests" className="font-semibold text-blue-800 underline">Project Requests</Link> and accept it when you’re ready.</li>
+            <li>Open the project from My Projects. Use Kickoff Review to flag a blocker against a requirement and read the client’s recorded decision.</li>
+          </ol>
+        </section>
+        <SupportLinks />
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
       </div>
     </div>
   );

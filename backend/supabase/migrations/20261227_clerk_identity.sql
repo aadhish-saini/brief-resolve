@@ -29,7 +29,10 @@ create table if not exists briefresolve_auth.clerk_identities (
   issuer text not null,
   subject text not null,
   profile_id uuid not null unique references public.profiles(user_id) on delete cascade,
+<<<<<<< HEAD
   created_at timestamptz not null default now(),
+=======
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   primary key (issuer, subject)
 );
 revoke all on table briefresolve_auth.clerk_identities from public, anon, authenticated;
@@ -74,7 +77,11 @@ begin
     raise sqlstate 'PT403' using message = 'This account is unavailable.';
   end if;
   if exists (select 1 from public.profiles as profile where lower(profile.email) = lower(btrim(p_email))) then
+<<<<<<< HEAD
     raise sqlstate 'PT409' using message = 'This email already has a BriefResolve profile. Verify your existing account password to link it securely.';
+=======
+    raise sqlstate 'PT409' using message = 'This email already has a BriefResolve profile. Contact the team to move your existing account.';
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
   end if;
 
   v_profile_id := gen_random_uuid();
@@ -83,12 +90,17 @@ begin
   insert into briefresolve_auth.clerk_identities (issuer, subject, profile_id) values (p_issuer, p_subject, v_profile_id);
   return query select v_profile_id, p_role, false;
 exception when unique_violation then
+<<<<<<< HEAD
   raise sqlstate 'PT409' using message = 'This email already has a BriefResolve profile. Verify your existing account password to link it securely.';
+=======
+  raise sqlstate 'PT409' using message = 'This email already has a BriefResolve profile. Contact the team to move your existing account.';
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 end;
 $$;
 revoke all on function public.briefresolve_bind_clerk_profile(text, text, public.user_role, text, text, text) from public, anon, authenticated;
 grant execute on function public.briefresolve_bind_clerk_profile(text, text, public.user_role, text, text, text) to service_role;
 
+<<<<<<< HEAD
 -- Securely link a verified Clerk identity to an EXISTING Supabase Auth profile
 -- ONLY after the server has proved ownership of the existing Supabase Auth account
 -- (e.g., via password verification matching supabase_user_id and email).
@@ -168,6 +180,8 @@ $$;
 revoke all on function public.briefresolve_get_clerk_link(text, text) from public, anon, authenticated;
 grant execute on function public.briefresolve_get_clerk_link(text, text) to service_role;
 
+=======
+>>>>>>> 91f843f928edc5716c95893dbadff00ac6517836
 -- Preserve the current permission predicates and change only how a verified actor is resolved.
 do $$
 declare
