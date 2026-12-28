@@ -55,8 +55,7 @@ export function SelectRoleCard({
         return;
       }
 
-      router.push(payload.redirectPath);
-      router.refresh();
+      window.location.assign(payload.redirectPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error. Please try again.');
       setSubmitting(false);
@@ -88,8 +87,7 @@ export function SelectRoleCard({
         return;
       }
 
-      router.push(payload.redirectPath);
-      router.refresh();
+      window.location.assign(payload.redirectPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error. Please try again.');
       setLinking(false);

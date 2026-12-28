@@ -56,7 +56,14 @@ export async function getBrowserWorkspaceUser(
   }
 
   const target = supabase ?? createSupabaseBrowserClient();
-  const { data: profileId, error } = await target.rpc('briefresolve_actor_id');
+  let { data: profileId, error } = await target.rpc('briefresolve_actor_id');
+  if (typeof profileId !== 'string' && error) {
+    // One short retry helps smooth out transient token hydration right after OAuth redirect
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const retry = await target.rpc('briefresolve_actor_id');
+    profileId = retry.data;
+    error = retry.error;
+  }
   if (typeof profileId !== 'string') {
     return { data: { user: null }, error };
   }

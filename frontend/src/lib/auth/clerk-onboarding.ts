@@ -2,9 +2,20 @@ import 'server-only';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { logServerEvent } from '@/lib/security/errors';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { getRoleHomePath, isValidRole, type UserRole } from '@/lib/supabase/roles';
+import { normalizeClerkIssuer } from './identity';
+
+function getVerifiedEmail(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) {
+  if (user.primaryEmailAddress?.verification?.status === 'verified') {
+    return user.primaryEmailAddress;
+  }
+  return (
+    user.emailAddresses?.find((address) => address.verification?.status === 'verified') ?? null
+  );
+}
 
 export async function assignClerkRole(role: UserRole) {
   const session = await auth();
@@ -12,20 +23,26 @@ export async function assignClerkRole(role: UserRole) {
   if (!user || user.id !== session.userId) {
     return NextResponse.json({ ok: false, error: 'Sign in to continue.' }, { status: 401 });
   }
-  const email = user.primaryEmailAddress;
-  const issuer = session.sessionClaims?.iss;
-  if (!email || email.verification?.status !== 'verified' || typeof issuer !== 'string') {
+  const email = getVerifiedEmail(user);
+  const rawIssuer = session.sessionClaims?.iss;
+  if (!email || typeof rawIssuer !== 'string' || !rawIssuer.trim()) {
+    logServerEvent('warn', 'CLERK_ASSIGN_ROLE_PRECONDITION_FAILED', {
+      hasEmail: Boolean(email),
+      hasIssuer: typeof rawIssuer === 'string' && Boolean(rawIssuer.trim()),
+    });
     return NextResponse.json(
       { ok: false, error: 'Verify your primary email before continuing.' },
       { status: 403 }
     );
   }
   if (!isSupabaseAdminConfigured()) {
+    logServerEvent('error', 'CLERK_ASSIGN_ROLE_ADMIN_MISSING', {});
     return NextResponse.json(
       { ok: false, error: 'Account setup is temporarily unavailable.' },
       { status: 503 }
     );
   }
+  const issuer = normalizeClerkIssuer(rawIssuer);
   const { data, error } = await createSupabaseAdminClient()
     .rpc('briefresolve_bind_clerk_profile', {
       p_issuer: issuer,
@@ -39,6 +56,12 @@ export async function assignClerkRole(role: UserRole) {
 
   if (error || !isValidRole(data?.role)) {
     const status = error?.code === 'PT409' ? 409 : error?.code === 'PT403' ? 403 : 503;
+    if (status === 503) {
+      logServerEvent('error', 'CLERK_BIND_PROFILE_RPC_FAILED', {
+        code: error?.code,
+        message: error?.message,
+      });
+    }
     return NextResponse.json(
       {
         ok: false,
@@ -74,14 +97,15 @@ export async function linkClerkToExistingSupabaseAccount(existingPassword: strin
     return NextResponse.json({ ok: false, error: 'Sign in with Clerk to continue.' }, { status: 401 });
   }
 
-  const email = user.primaryEmailAddress;
-  const issuer = session.sessionClaims?.iss;
-  if (!email || email.verification?.status !== 'verified' || typeof issuer !== 'string') {
+  const email = getVerifiedEmail(user);
+  const rawIssuer = session.sessionClaims?.iss;
+  if (!email || typeof rawIssuer !== 'string' || !rawIssuer.trim()) {
     return NextResponse.json(
       { ok: false, error: 'Verify your primary email in Clerk before linking your account.' },
       { status: 403 }
     );
   }
+  const issuer = normalizeClerkIssuer(rawIssuer);
 
   const config = getSupabasePublicConfig();
   if (!config || !isSupabaseAdminConfigured()) {

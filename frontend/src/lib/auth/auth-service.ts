@@ -24,6 +24,17 @@ function extractClerkError(err: unknown, fallback: string): string {
   );
 }
 
+function isAlreadySignedInError(err: unknown): boolean {
+  const clerkErr = err as { errors?: Array<{ code?: string; longMessage?: string; message?: string }> };
+  const first = clerkErr?.errors?.[0];
+  const code = (first?.code ?? '').toLowerCase();
+  if (code === 'session_exists' || code === 'identifier_already_signed_in') {
+    return true;
+  }
+  const msg = `${first?.longMessage ?? ''} ${first?.message ?? ''} ${err instanceof Error ? err.message : ''}`;
+  return /already signed in/i.test(msg);
+}
+
 async function saveOAuthIntent(role: UserRole | undefined, intent: 'login' | 'signup') {
   if (!role) return;
   await fetch('/api/auth/oauth-intent', {
@@ -35,7 +46,7 @@ async function saveOAuthIntent(role: UserRole | undefined, intent: 'login' | 'si
   });
 }
 
-async function resolveSessionRedirectPath(): Promise<{
+export async function resolveSessionRedirectPath(): Promise<{
   ok: boolean;
   role?: UserRole;
   redirectPath?: string;
@@ -49,14 +60,25 @@ async function resolveSessionRedirectPath(): Promise<{
     error?: string;
   };
   if (!res.ok) {
+<<<<<<< HEAD
     if (payload.authenticated) return { ok: true, redirectPath: '/auth/select-role' };
+=======
+    if (payload.authenticated) {
+      return { ok: true, redirectPath: payload.redirectPath || '/auth/select-role?status=connection' };
+    }
+>>>>>>> c7c50de (Clerk auth role select fix)
     return { ok: false, error: payload.error || 'Could not verify your workspace account.' };
   }
   if (!payload.authenticated) {
     return { ok: false, error: 'Your sign-in session could not be verified. Please sign in again.' };
   }
+<<<<<<< HEAD
   if (payload.role && payload.redirectPath) {
     return { ok: true, role: payload.role, redirectPath: payload.redirectPath };
+=======
+  if (payload.redirectPath) {
+    return { ok: true, role: payload.role ?? undefined, redirectPath: payload.redirectPath };
+>>>>>>> c7c50de (Clerk auth role select fix)
   }
   return { ok: true, redirectPath: '/auth/select-role' };
 }
@@ -118,9 +140,6 @@ export async function signInWithOAuthProvider(
   const strategy = provider === 'google' ? 'oauth_google' : 'oauth_github';
 
   try {
-    // Persist the chosen role & intent in short-lived HttpOnly cookies BEFORE redirecting
-    await saveOAuthIntent(options?.role, options?.intent ?? 'login');
-
     const clerk = await getBrowserClerk();
     if (!clerk?.client) {
       return {
@@ -128,6 +147,15 @@ export async function signInWithOAuthProvider(
         error: 'Clerk is still loading or unavailable. Please refresh and try again.',
       };
     }
+
+    // If the user is already authenticated in Clerk, never trigger OAuth again
+    // (which causes Clerk to throw "You are already signed in.").
+    if (clerk.session && clerk.user) {
+      return await resolveSessionRedirectPath();
+    }
+
+    // Persist the chosen role & intent in short-lived HttpOnly cookies BEFORE redirecting
+    await saveOAuthIntent(options?.role, options?.intent ?? 'login');
 
     const callbackUrl = `${window.location.origin}/auth/clerk-callback`;
     const completeUrl = `${window.location.origin}/auth/clerk-complete`;
@@ -148,6 +176,9 @@ export async function signInWithOAuthProvider(
 
     return { ok: true };
   } catch (err) {
+    if (isAlreadySignedInError(err)) {
+      return await resolveSessionRedirectPath();
+    }
     return {
       ok: false,
       error: extractClerkError(err, `Unable to start ${label} sign-in via Clerk.`),
@@ -184,6 +215,10 @@ export async function signInWithEmail(
       };
     }
 
+    if (clerk.session && clerk.user) {
+      return await resolveSessionRedirectPath();
+    }
+
     const attempt = await clerk.client.signIn.create({
       identifier: email.trim(),
       password,
@@ -210,6 +245,9 @@ export async function signInWithEmail(
       error: 'Additional verification is required to finish signing in. Please try again.',
     };
   } catch (err) {
+    if (isAlreadySignedInError(err)) {
+      return await resolveSessionRedirectPath();
+    }
     return {
       ok: false,
       error: extractClerkError(err, 'Unable to sign in right now. Check your email and password.'),
@@ -234,8 +272,6 @@ export async function signUpWithEmail(params: {
   }
 
   try {
-    await saveOAuthIntent(params.role, 'signup');
-
     const clerk = await getBrowserClerk();
     if (!clerk?.client) {
       return {
@@ -243,6 +279,12 @@ export async function signUpWithEmail(params: {
         error: 'Clerk is still loading or unavailable. Please refresh and try again.',
       };
     }
+
+    if (clerk.session && clerk.user) {
+      return await resolveSessionRedirectPath();
+    }
+
+    await saveOAuthIntent(params.role, 'signup');
 
     const parts = params.fullName.trim().split(/\s+/).filter(Boolean);
     const firstName = parts[0] ?? '';
@@ -280,6 +322,9 @@ export async function signUpWithEmail(params: {
       error: 'Additional account setup steps are required in Clerk Dashboard settings.',
     };
   } catch (err) {
+    if (isAlreadySignedInError(err)) {
+      return await resolveSessionRedirectPath();
+    }
     return {
       ok: false,
       error: extractClerkError(err, 'Unable to create your account right now.'),
@@ -322,6 +367,9 @@ export async function verifySignUpEmailCode(
       error: 'Could not verify that code. Check the 6-digit code and try again.',
     };
   } catch (err) {
+    if (isAlreadySignedInError(err)) {
+      return await resolveSessionRedirectPath();
+    }
     return {
       ok: false,
       error: extractClerkError(err, 'Invalid or expired verification code.'),

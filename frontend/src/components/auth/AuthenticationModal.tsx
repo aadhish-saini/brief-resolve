@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -58,7 +57,6 @@ export function AuthenticationModal({
   onModeChange,
   onClose,
 }: AuthenticationModalProps) {
-  const router = useRouter();
   const [mounted, setMounted] = useState(false);
 
   // Login state
@@ -161,6 +159,12 @@ export function AuthenticationModal({
         tone: 'error',
         text: result.error ?? `Could not start ${provider} authentication.`,
       });
+      return;
+    }
+
+    if (result.redirectPath) {
+      onClose();
+      window.location.assign(result.redirectPath);
     }
   }
 
@@ -190,8 +194,7 @@ export function AuthenticationModal({
 
     onClose();
     if (result.redirectPath) {
-      router.push(result.redirectPath);
-      router.refresh();
+      window.location.assign(result.redirectPath);
     }
   }
 
@@ -230,8 +233,7 @@ export function AuthenticationModal({
       }
       onClose();
       if (verified.redirectPath) {
-        router.push(verified.redirectPath);
-        router.refresh();
+        window.location.assign(verified.redirectPath);
       }
       return;
     }
@@ -266,8 +268,7 @@ export function AuthenticationModal({
 
     onClose();
     if (result.redirectPath) {
-      router.push(result.redirectPath);
-      router.refresh();
+      window.location.assign(result.redirectPath);
     }
   }
 
@@ -306,8 +307,7 @@ export function AuthenticationModal({
       }
       onClose();
       if (resetRes.redirectPath) {
-        router.push(resetRes.redirectPath);
-        router.refresh();
+        window.location.assign(resetRes.redirectPath);
       }
       return;
     }

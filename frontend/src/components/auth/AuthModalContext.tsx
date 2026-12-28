@@ -1,6 +1,9 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { resolveSessionRedirectPath } from '@/lib/auth/auth-service';
+import { isClerkConfigured } from '@/lib/auth/provider';
 import type { UserRole } from '@/lib/supabase/roles';
 import { AuthenticationModal, type AuthModalMode } from './AuthenticationModal';
 
@@ -21,6 +24,14 @@ interface AuthModalProviderProps {
 
 const AuthModalContext = createContext<AuthModalContextValue | null>(null);
 
+function hasActiveBrowserClerkSession(): boolean {
+  if (typeof window === 'undefined' || !isClerkConfigured()) return false;
+  const browser = window as Window & {
+    Clerk?: { loaded?: boolean; session?: unknown; user?: unknown };
+  };
+  return Boolean(browser.Clerk?.loaded && browser.Clerk?.session && browser.Clerk?.user);
+}
+
 export function AuthModalProvider({
   children,
   initialOpen = false,
@@ -31,6 +42,72 @@ export function AuthModalProvider({
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
   const [role, setRole] = useState<UserRole>(initialRole);
   const [externalError, setExternalError] = useState<string | null>(null);
+  const [resolvingSession, setResolvingSession] = useState(false);
+  const redirectingRef = useRef(false);
+
+  const redirectExistingSession = useCallback(async (allowWorkspaceErrorFallback = false) => {
+    if (redirectingRef.current) return;
+    redirectingRef.current = true;
+    setResolvingSession(true);
+    setIsOpen(false);
+    setExternalError(null);
+
+    try {
+      const resolved = await resolveSessionRedirectPath();
+      if (resolved.ok && resolved.redirectPath) {
+        if (allowWorkspaceErrorFallback && resolved.redirectPath.includes('status=')) {
+          // Stay on landing page gracefully instead of bounce-looping back to an error screen
+          redirectingRef.current = false;
+          setResolvingSession(false);
+          return;
+        }
+        window.location.assign(resolved.redirectPath);
+        return;
+      }
+    } catch {
+      // Fall through to restoring normal UI if session lookup fails
+    }
+
+    redirectingRef.current = false;
+    setResolvingSession(false);
+  }, []);
+
+  // Gracefully route already-authenticated users arriving on `/` (unless they came
+  // back specifically from a workspace-error screen, avoiding a redirect loop).
+  useEffect(() => {
+    if (!isClerkConfigured()) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('from') === 'workspace-error') {
+      params.delete('from');
+      const query = params.toString();
+      const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+      return;
+    }
+
+    if (params.has('auth_error')) return;
+
+    let cancelled = false;
+    const checkExisting = async () => {
+      for (let i = 0; i < 20; i++) {
+        if (cancelled) return;
+        const browser = window as Window & {
+          Clerk?: { loaded?: boolean; session?: unknown; user?: unknown };
+        };
+        if (browser.Clerk?.loaded) {
+          if (browser.Clerk.session && browser.Clerk.user) {
+            await redirectExistingSession(true);
+          }
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    };
+    void checkExisting();
+    return () => {
+      cancelled = true;
+    };
+  }, [redirectExistingSession]);
 
   // Surface cancelled/failed OAuth redirect errors or protected-route prompts
   useEffect(() => {
@@ -44,8 +121,12 @@ export function AuthModalProvider({
     }
 
     if (authParam === 'login' || authParam === 'signup' || authParam === 'forgot') {
-      setMode(authParam);
-      setIsOpen(true);
+      if (!authError && hasActiveBrowserClerkSession()) {
+        void redirectExistingSession(false);
+      } else {
+        setMode(authParam);
+        setIsOpen(true);
+      }
     }
 
     if (authError) {
@@ -61,16 +142,20 @@ export function AuthModalProvider({
       const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
       window.history.replaceState({}, '', nextUrl);
     }
-  }, []);
+  }, [redirectExistingSession]);
 
   const openAuthModal = useCallback(
     (nextMode: AuthModalMode = 'login', nextRole?: UserRole) => {
+      if ((nextMode === 'login' || nextMode === 'signup') && hasActiveBrowserClerkSession()) {
+        void redirectExistingSession(false);
+        return;
+      }
       setExternalError(null);
       if (nextRole) setRole(nextRole);
       setMode(nextMode);
       setIsOpen(true);
     },
-    []
+    [redirectExistingSession]
   );
 
   const closeAuthModal = useCallback(() => {
@@ -83,6 +168,21 @@ export function AuthModalProvider({
       value={{ isOpen, mode, openAuthModal, closeAuthModal, setMode }}
     >
       {children}
+      {resolvingSession && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[1000] grid place-items-center bg-[#0F1B33]/35 backdrop-blur-sm p-4"
+        >
+          <div className="rounded-[18px] bg-white border border-[#dce5ef] shadow-[0_20px_60px_rgba(15,27,51,0.18)] px-7 py-6 flex flex-col items-center gap-2.5 text-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#2563eb]" />
+            <p className="text-[14.5px] font-semibold text-[#172b4d]">Opening your workspace…</p>
+            <p className="text-[12.5px] text-[#53647b]">
+              You&apos;re already signed in. Checking your role and account.
+            </p>
+          </div>
+        </div>
+      )}
       <AuthenticationModal
         isOpen={isOpen}
         mode={mode}

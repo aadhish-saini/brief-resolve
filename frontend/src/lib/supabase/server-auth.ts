@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@clerk/nextjs/server';
-import { readWorkspaceIdentity } from '@/lib/auth/identity';
+import { readWorkspaceIdentity, resolveServerClerkLink } from '@/lib/auth/identity';
 import { isClerkConfigured } from '@/lib/auth/provider';
+import { logServerEvent } from '@/lib/security/errors';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
 import {
@@ -36,13 +37,48 @@ export async function requireRole(
   }
 
   if (!isSupabaseConfigured()) {
-    redirect('/auth/select-role');
+    redirect('/auth/select-role?status=setup');
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user } = await readWorkspaceIdentity(supabase);
+  const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
+
+  if (unavailable) {
+    const status =
+      setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured'
+        ? 'setup'
+        : setupIssue === 'jwt_rejected'
+        ? 'auth_sync'
+        : 'connection';
+    logServerEvent('warn', 'REQUIRE_ROLE_WORKSPACE_UNAVAILABLE', {
+      expectedRole,
+      setupIssue,
+      status,
+    });
+    redirect(`/auth/select-role?status=${status}`);
+  }
 
   if (!user) {
+    const link = await resolveServerClerkLink();
+    if (link.status === 'linked') {
+      if (link.accountStatus !== 'active') {
+        redirect('/auth/select-role?status=account_unavailable');
+      }
+      logServerEvent('warn', 'REQUIRE_ROLE_ISSUER_OR_TOKEN_MISMATCH', {
+        expectedRole,
+        hasRole: Boolean(link.role),
+      });
+      redirect('/auth/select-role?status=auth_sync');
+    }
+    if (link.status === 'unavailable') {
+      const status =
+        link.setupIssue === 'migration_required' || link.setupIssue === 'clerk_unconfigured'
+          ? 'setup'
+          : link.setupIssue === 'jwt_rejected'
+          ? 'auth_sync'
+          : 'connection';
+      redirect(`/auth/select-role?status=${status}`);
+    }
     redirect('/auth/select-role');
   }
 
@@ -52,11 +88,20 @@ export async function requireRole(
     .eq('user_id', user.id)
     .maybeSingle();
 
+  if (profileError) {
+    logServerEvent('error', 'REQUIRE_ROLE_PROFILE_QUERY_FAILED', {
+      expectedRole,
+      code: profileError.code,
+      message: profileError.message,
+    });
+    redirect('/auth/select-role?status=connection');
+  }
+
   const resolved = resolveAuthoritativeRole({
     profileRole: profile?.role,
     appMetadata: (user.app_metadata ?? null) as Record<string, unknown> | null,
     userMetadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
-    profileRowFound: Boolean(profile) && !profileError,
+    profileRowFound: Boolean(profile),
   });
 
   if (!resolved.role || resolved.source === 'unset') {

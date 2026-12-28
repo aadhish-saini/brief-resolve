@@ -1,8 +1,13 @@
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest } from 'next/server';
 import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
-import { createClerkScopedSupabaseClient } from '@/lib/auth/identity';
+import {
+  createClerkScopedSupabaseClient,
+  readWorkspaceIdentity,
+  resolveServerClerkLink,
+} from '@/lib/auth/identity';
 import { isClerkConfigured } from '@/lib/auth/provider';
+import { logServerEvent } from '@/lib/security/errors';
 import { getRoleHomePath, isValidRole } from '@/lib/supabase/roles';
 
 const OAUTH_ROLE_COOKIE = 'br_oauth_role';
@@ -15,15 +20,28 @@ function redirectAndClear(targetUrl: URL): NextResponse {
   return response;
 }
 
+function mapSetupIssueToStatus(
+  setupIssue?: 'migration_required' | 'clerk_unconfigured' | 'jwt_rejected' | 'connection' | 'account_unavailable'
+): string {
+  if (setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured') return 'setup';
+  if (setupIssue === 'jwt_rejected') return 'auth_sync';
+  if (setupIssue === 'account_unavailable') return 'account_unavailable';
+  return 'connection';
+}
+
 /**
  * Post-Clerk-OAuth server completion route for both Google and GitHub sign-in:
  * 1. Verifies an active Clerk session exists.
- * 2. If already mapped in `briefresolve_auth.clerk_identities`, routes directly to the saved dashboard.
- * 3. Otherwise binds the pre-selected `br_oauth_role` cookie via `assignClerkRole()`.
- * 4. Routes incomplete onboarding or legacy email collisions explicitly to `/auth/select-role`.
+ * 2. Resolves the user's linked canonical profile via the server-only Clerk link RPC
+ *    so existing users go directly to their dashboard (and never see role selection again).
+ * 3. For genuinely new users:
+ *    - If they arrived from Sign Up with an explicit pre-selected role cookie, binds it once.
+ *    - If they arrived from Sign In (or without a role cookie), routes to `/auth/select-role`.
+ * 4. Routes incomplete workspace configuration or account-link collisions explicitly to
+ *    `/auth/select-role` with the exact status (never looping or throwing "already signed in").
  */
 export async function GET(request: NextRequest) {
-  const { origin } = new URL(request.url);
+  const origin = request.nextUrl.origin;
 
   if (!isClerkConfigured()) {
     const errUrl = new URL('/login', origin);
@@ -42,34 +60,80 @@ export async function GET(request: NextRequest) {
     return redirectAndClear(errUrl);
   }
 
-  // 1. Check whether this Clerk identity is already linked to a canonical profile
-  const clerkSupabase = await createClerkScopedSupabaseClient();
-  if (clerkSupabase) {
-    const { data: profileId } = await clerkSupabase.rpc('briefresolve_actor_id');
-    if (typeof profileId === 'string') {
-      const { data: profile } = await clerkSupabase
-        .from('profiles')
-        .select('role')
-        .eq('user_id', profileId)
-        .maybeSingle();
-
-      if (isValidRole(profile?.role)) {
-        return redirectAndClear(new URL(getRoleHomePath(profile.role), origin));
-      }
+  // 1. Check whether this Clerk identity is already linked (primary DB via service-role RPC)
+  const link = await resolveServerClerkLink();
+  if (link.status === 'linked') {
+    if (link.accountStatus !== 'active') {
+      const url = new URL('/auth/select-role', origin);
+      url.searchParams.set('status', 'account_unavailable');
+      return redirectAndClear(url);
     }
+
+    if (link.role) {
+      // Verify the Clerk-JWT path will succeed before redirecting to avoid a bounce loop
+      const clerkSupabase = await createClerkScopedSupabaseClient();
+      if (clerkSupabase) {
+        const identity = await readWorkspaceIdentity(clerkSupabase);
+        if (identity.unavailable) {
+          logServerEvent('warn', 'CLERK_COMPLETE_LINKED_BUT_JWT_FAILED', {
+            setupIssue: identity.setupIssue,
+          });
+          const url = new URL('/auth/select-role', origin);
+          url.searchParams.set('status', mapSetupIssueToStatus(identity.setupIssue));
+          return redirectAndClear(url);
+        }
+        if (!identity.user) {
+          logServerEvent('warn', 'CLERK_COMPLETE_LINKED_BUT_ACTOR_NULL', {});
+          const url = new URL('/auth/select-role', origin);
+          url.searchParams.set('status', 'auth_sync');
+          return redirectAndClear(url);
+        }
+      }
+      return redirectAndClear(new URL(getRoleHomePath(link.role), origin));
+    }
+
+    return redirectAndClear(new URL('/auth/select-role', origin));
   }
 
-  // 2. First-time OAuth sign-in: bind the pre-selected role cookie if present
+  if (link.status === 'unavailable') {
+    logServerEvent('error', 'CLERK_COMPLETE_LINK_UNAVAILABLE', {
+      setupIssue: link.setupIssue,
+    });
+    const url = new URL('/auth/select-role', origin);
+    url.searchParams.set('status', mapSetupIssueToStatus(link.setupIssue));
+    return redirectAndClear(url);
+  }
+
+  // 2. Genuinely new user (unlinked): bind pre-selected role ONLY for explicit Sign Up flow
   const cookieRole = request.cookies.get(OAUTH_ROLE_COOKIE)?.value;
-  if (isValidRole(cookieRole)) {
+  const cookieIntent = request.cookies.get(OAUTH_INTENT_COOKIE)?.value;
+
+  if (cookieIntent === 'signup' && isValidRole(cookieRole)) {
     const res = await assignClerkRole(cookieRole);
     const payload = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       redirectPath?: string;
       requiresAccountLink?: boolean;
+      error?: string;
     };
 
     if (res.ok && payload.ok && payload.redirectPath) {
+      const clerkSupabase = await createClerkScopedSupabaseClient();
+      if (clerkSupabase) {
+        const identity = await readWorkspaceIdentity(clerkSupabase);
+        if (identity.unavailable || !identity.user) {
+          logServerEvent('warn', 'CLERK_COMPLETE_ASSIGNED_BUT_JWT_FAILED', {
+            setupIssue: identity.setupIssue,
+            actorMissing: !identity.user,
+          });
+          const url = new URL('/auth/select-role', origin);
+          url.searchParams.set(
+            'status',
+            identity.unavailable ? mapSetupIssueToStatus(identity.setupIssue) : 'auth_sync'
+          );
+          return redirectAndClear(url);
+        }
+      }
       return redirectAndClear(new URL(payload.redirectPath, origin));
     }
 
@@ -80,11 +144,19 @@ export async function GET(request: NextRequest) {
       return redirectAndClear(linkUrl);
     }
 
+    logServerEvent('warn', 'CLERK_COMPLETE_AUTO_ASSIGN_FAILED', {
+      status: res.status,
+      error: payload.error,
+    });
     const selectUrl = new URL('/auth/select-role', origin);
     selectUrl.searchParams.set('role', cookieRole);
     return redirectAndClear(selectUrl);
   }
 
-  // 3. No pre-selected cookie role -> explicit onboarding screen
-  return redirectAndClear(new URL('/auth/select-role', origin));
+  // 3. No explicit signup role cookie (or new user arriving via Sign In) -> explicit role selection
+  const selectUrl = new URL('/auth/select-role', origin);
+  if (isValidRole(cookieRole)) {
+    selectUrl.searchParams.set('role', cookieRole);
+  }
+  return redirectAndClear(selectUrl);
 }

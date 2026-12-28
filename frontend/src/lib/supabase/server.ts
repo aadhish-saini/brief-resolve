@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { isClerkConfigured } from '@/lib/auth/provider';
+import { logServerEvent } from '@/lib/security/errors';
 import { getSupabasePublicConfig } from './env';
 
 /**
@@ -24,8 +25,19 @@ export async function createSupabaseServerClient() {
       if (!isClerkConfigured()) return null;
       try {
         const session = await auth();
-        return session.userId ? await session.getToken() : null;
-      } catch {
+        if (!session.userId) return null;
+        const token = await session.getToken();
+        if (!token) {
+          logServerEvent('warn', 'CLERK_SERVER_TOKEN_EMPTY', {
+            context: 'createSupabaseServerClient',
+          });
+        }
+        return token;
+      } catch (err) {
+        logServerEvent('warn', 'CLERK_SERVER_TOKEN_FAILED', {
+          context: 'createSupabaseServerClient',
+          message: err instanceof Error ? err.message : 'getToken failed',
+        });
         return null;
       }
     },

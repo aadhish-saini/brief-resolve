@@ -53,13 +53,20 @@ export async function requireApiAuth(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, provider, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
+  const { user, provider, signedIn, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
 
   if (!user || !provider || unavailable) {
+    const errorMessage = unavailable
+      ? setupIssue === 'jwt_rejected'
+        ? 'Workspace authentication sync failed. Verify Clerk Third-Party Auth in Supabase.'
+        : 'Workspace identity is temporarily unavailable.'
+      : signedIn
+      ? 'Complete account setup first.'
+      : 'Authentication required.';
     return {
       ok: false,
       response: NextResponse.json(
-        { ok: false, error: unavailable ? 'Workspace identity is temporarily unavailable.' : signedIn ? 'Complete account setup first.' : 'Authentication required.' },
+        { ok: false, error: errorMessage, ...(setupIssue ? { setupIssue } : {}) },
         { status: unavailable ? 503 : signedIn ? 403 : 401 }
       ),
     };

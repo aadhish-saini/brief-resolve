@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -37,7 +36,6 @@ const INITIAL_VALUES: RegisterFormValues = {
 };
 
 export function RegisterForm() {
-  const router = useRouter();
   const [selectedRole, setSelectedRole] = useState<UserRole>('client');
   const [values, setValues] = useState<RegisterFormValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<RegisterFormErrors>({});
@@ -108,8 +106,7 @@ export function RegisterForm() {
     }
 
     if (result.redirectPath) {
-      router.push(result.redirectPath);
-      router.refresh();
+      window.location.assign(result.redirectPath);
     }
   }
 
@@ -125,8 +122,7 @@ export function RegisterForm() {
       return;
     }
     if (res.redirectPath) {
-      router.push(res.redirectPath);
-      router.refresh();
+      window.location.assign(res.redirectPath);
     }
   }
 
@@ -139,6 +135,11 @@ export function RegisterForm() {
     });
     if (!result.ok) {
       setSocialNotice(result.error ?? `Unable to start ${provider} sign-up.`);
+      return;
+    }
+
+    if (result.redirectPath) {
+      window.location.assign(result.redirectPath);
     }
   }
 

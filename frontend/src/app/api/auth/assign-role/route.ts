@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
 import { getActiveClerkUserId } from '@/lib/auth/identity';
 import { isClerkConfigured } from '@/lib/auth/provider';
+import { logServerEvent } from '@/lib/security/errors';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { isValidRole } from '@/lib/supabase/roles';
 
@@ -55,7 +56,10 @@ export async function POST(request: NextRequest) {
     }
 
     return await assignClerkRole(body.role);
-  } catch {
+  } catch (err) {
+    logServerEvent('error', 'ASSIGN_ROLE_ROUTE_EXCEPTION', {
+      message: err instanceof Error ? err.message : 'Unable to save role',
+    });
     return NextResponse.json(
       { ok: false, error: 'Unable to save your role right now. Please try again.' },
       { status: 500 }

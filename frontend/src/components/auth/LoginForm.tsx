@@ -75,8 +75,7 @@ export function LoginForm() {
     }
 
     if (result.redirectPath) {
-      router.push(result.redirectPath);
-      router.refresh();
+      window.location.assign(result.redirectPath);
     }
   }
 
@@ -107,6 +106,11 @@ export function LoginForm() {
         tone: 'error',
         text: result.error ?? `Unable to start ${provider} sign-in.`,
       });
+      return;
+    }
+
+    if (result.redirectPath) {
+      window.location.assign(result.redirectPath);
     }
   }
 
