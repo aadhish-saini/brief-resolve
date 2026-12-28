@@ -55,11 +55,13 @@ export async function GET() {
 
   const authReady = clerkEnabled && clerkSecretConfigured;
   const healthy = authReady && databaseReachable && workspaceStatus === 'ready';
+  const commitSha = process.env.VERCEL_GIT_COMMIT_SHA ?? '';
 
   return NextResponse.json(
     {
       status: healthy ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
+      release: /^[0-9a-f]{40}$/.test(commitSha) ? commitSha.slice(0, 7) : null,
       services: {
         auth: authReady ? 'clerk' : clerkEnabled ? 'clerk_secret_missing' : 'unconfigured',
         oauthProviders: clerkEnabled ? 'clerk_managed_google_and_github' : 'unconfigured',

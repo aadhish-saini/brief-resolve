@@ -59,9 +59,9 @@ BriefResolve uses **Clerk** as its sole authentication and identity provider (em
 ## 5. Supabase Third-Party Auth & SQL Migrations
 
 ### A. Enable Clerk in Supabase Dashboard
-1. Open **Supabase Dashboard** → **Authentication** → **Third-Party Auth** (or **Sign In / Providers** → **Third-Party Auth**).
-2. Add **Clerk** and enter your Clerk **Frontend API / Issuer URL** (from Clerk Dashboard → Configure → Domains / API Keys, or your Supabase-Clerk integration helper).
-3. Disable unused Supabase Auth providers (Email/Google/GitHub) once all legacy users have migrated.
+1. In the Clerk instance used by the deployment, open **Integrations → Supabase** and activate the native integration. New Clerk sessions will include `role: authenticated`.
+2. In the Supabase project used by the same deployment, open **Authentication → Third-Party Auth**, add **Clerk**, and enter the issuer domain as shown in the Clerk integration setup. For a proxied deployment, use the actual session issuer rather than inferring it from the Google callback URL. Confirm the issuer's public `/.well-known/jwks.json` endpoint responds over HTTPS so Supabase can retrieve the signing keys.
+3. Sign out and sign in again to refresh the Clerk session. Disable unused Supabase Auth providers once all legacy users have migrated.
 
 ### B. SQL Migrations Order (`backend/supabase/migrations/`)
 Run only any unapplied migrations in the **Supabase SQL Editor**:
@@ -122,12 +122,12 @@ The public health endpoint checks the database and server key. Sign in and open 
 | Reference | Check |
 | --- | --- |
 | `AUTH_ROLE_CLAIM_MISSING` | Enable the native Supabase integration in the production Clerk instance. Sign out and sign in again to get a session with `role: authenticated`. |
-| `AUTH_JWT_REJECTED` | In Supabase **Authentication → Third-Party Auth**, verify the Clerk entry uses the **Frontend API domain from the production Clerk instance**. The current live app uses `clerk.frontend-kappa-beryl-61.vercel.app`. |
+| `AUTH_JWT_REJECTED` | In Supabase **Authentication → Third-Party Auth**, verify the Clerk entry matches the issuer of the active session and that the issuer's signing keys are publicly reachable over HTTPS. |
 | `AUTH_RPC_MISSING` or `AUTH_ACTOR_NULL_LINKED` | Apply the pending identity migrations, including `20261230_clerk_identity_resilience.sql` for issuer normalization. |
 | `AUTH_RLS_DENIED` | Verify the workspace grants in `20261230_clerk_identity_resilience.sql`. |
 | `AUTH_TOKEN_MISSING` or `AUTH_TOKEN_EXPIRED` | Sign out and sign in again, then retry. |
 
-1. `GET /api/health` returns `200 OK` with `"auth": "clerk"`, `"supabase": "up"`, and `"workspace": "ready"`.
+1. `GET /api/health` returns `200 OK` with `"auth": "clerk"`, `"supabase": "up"`, and `"workspace": "ready"`. When Vercel exposes its system environment variables, `release` shows the deployed Git commit's seven-character prefix.
 2. Sign up with a brand-new email + 6-digit verification code → role binds in `public.profiles` → lands on `/client/dashboard` or `/developer/dashboard`.
 3. Sign in with **Google OAuth** via Clerk → redirects through `/auth/clerk-callback` → `/auth/clerk-complete` → correct dashboard.
 4. Sign in with **GitHub OAuth** via Clerk → redirects through `/auth/clerk-callback` → `/auth/clerk-complete` → correct dashboard.
