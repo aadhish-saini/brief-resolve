@@ -53,7 +53,8 @@ export async function requireApiAuth(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, provider, signedIn, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
+  const { user, provider, signedIn, unavailable, setupIssue, diagnosticCode } =
+    await readWorkspaceIdentity(supabase);
 
   if (!user || !provider || unavailable) {
     const errorMessage = unavailable
@@ -66,7 +67,12 @@ export async function requireApiAuth(
     return {
       ok: false,
       response: NextResponse.json(
-        { ok: false, error: errorMessage, ...(setupIssue ? { setupIssue } : {}) },
+        {
+          ok: false,
+          error: errorMessage,
+          ...(setupIssue ? { setupIssue } : {}),
+          ...(diagnosticCode ? { diagnosticCode } : {}),
+        },
         { status: unavailable ? 503 : signedIn ? 403 : 401 }
       ),
     };

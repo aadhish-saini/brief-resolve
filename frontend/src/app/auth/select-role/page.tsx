@@ -3,9 +3,12 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { currentUser } from '@clerk/nextjs/server';
 import {
+  diagnoseNullActorForLinkedUser,
   getActiveClerkUserId,
   readWorkspaceIdentity,
   resolveServerClerkLink,
+  sanitizeDiagnosticCode,
+  type AuthDiagnosticCode,
 } from '@/lib/auth/identity';
 import { SelectRoleCard } from '@/components/auth/SelectRoleCard';
 import { SignOutActionButton } from '@/components/auth/SignOutActionButton';
@@ -34,7 +37,7 @@ function isKnownStatusReason(value: string | undefined): value is keyof typeof w
 export default async function SelectRolePage({
   searchParams,
 }: {
-  searchParams: Promise<{ role?: string; link?: string; status?: string }>;
+  searchParams: Promise<{ role?: string; link?: string; status?: string; code?: string }>;
 }) {
   const activeClerkUserId = await getActiveClerkUserId();
 
@@ -46,16 +49,17 @@ export default async function SelectRolePage({
     return <SetupUnavailable reason="setup" />;
   }
 
-  const { role, link, status } = await searchParams;
+  const { role, link, status, code } = await searchParams;
+  const safeCode = sanitizeDiagnosticCode(code);
 
   // Prevent redirect loops when a workspace guard or callback explicitly reports an error status.
   // Clicking "Retry workspace" reloads `/auth/select-role` without `?status=...` to re-run checks.
   if (isKnownStatusReason(status)) {
-    return <SetupUnavailable reason={status} />;
+    return <SetupUnavailable reason={status} diagnosticCode={safeCode} />;
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
+  const { user, unavailable, setupIssue, diagnosticCode } = await readWorkspaceIdentity(supabase);
 
   if (unavailable) {
     const reason: keyof typeof workspaceMessages =
@@ -64,7 +68,7 @@ export default async function SelectRolePage({
         : setupIssue === 'jwt_rejected'
         ? 'auth_sync'
         : 'connection';
-    return <SetupUnavailable reason={reason} />;
+    return <SetupUnavailable reason={reason} diagnosticCode={diagnosticCode} />;
   }
 
   if (!user) {
@@ -75,10 +79,14 @@ export default async function SelectRolePage({
       if (serverLink.accountStatus !== 'active') {
         return <SetupUnavailable reason="account_unavailable" />;
       }
+      const diagCode =
+        diagnosticCode ||
+        (await diagnoseNullActorForLinkedUser({ linkedProfileId: serverLink.profileId }));
       logServerEvent('warn', 'SELECT_ROLE_LINKED_BUT_ACTOR_NULL', {
+        diagCode,
         hasRole: Boolean(serverLink.role),
       });
-      return <SetupUnavailable reason="auth_sync" />;
+      return <SetupUnavailable reason="auth_sync" diagnosticCode={diagCode} />;
     }
     if (serverLink.status === 'unavailable') {
       const reason: keyof typeof workspaceMessages =
@@ -165,12 +173,21 @@ const workspaceMessages = {
     'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.',
 };
 
-function SetupUnavailable({ reason = 'connection' }: { reason?: keyof typeof workspaceMessages }) {
+function SetupUnavailable({
+  reason = 'connection',
+  diagnosticCode,
+}: {
+  reason?: keyof typeof workspaceMessages;
+  diagnosticCode?: AuthDiagnosticCode;
+}) {
   return (
     <main className="grid min-h-screen place-items-center bg-[#F6F9FC] px-4 py-10">
       <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
         <h1 className="text-2xl font-semibold text-[#172B4D]">{workspaceTitles[reason]}</h1>
         <p className="mt-3 text-slate-600">{workspaceMessages[reason]}</p>
+        {diagnosticCode && (
+          <p className="mt-2 font-mono text-xs text-slate-400">Reference: {diagnosticCode}</p>
+        )}
         <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm font-semibold text-blue-800">
           <a href="/auth/select-role" className="inline-flex min-h-11 items-center hover:underline">
             Retry workspace

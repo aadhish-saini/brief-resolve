@@ -1,6 +1,10 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@clerk/nextjs/server';
-import { readWorkspaceIdentity, resolveServerClerkLink } from '@/lib/auth/identity';
+import {
+  diagnoseNullActorForLinkedUser,
+  readWorkspaceIdentity,
+  resolveServerClerkLink,
+} from '@/lib/auth/identity';
 import { isClerkConfigured } from '@/lib/auth/provider';
 import { logServerEvent } from '@/lib/security/errors';
 import { isSupabaseConfigured } from './env';
@@ -41,7 +45,7 @@ export async function requireRole(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
+  const { user, unavailable, setupIssue, diagnosticCode } = await readWorkspaceIdentity(supabase);
 
   if (unavailable) {
     const status =
@@ -53,9 +57,11 @@ export async function requireRole(
     logServerEvent('warn', 'REQUIRE_ROLE_WORKSPACE_UNAVAILABLE', {
       expectedRole,
       setupIssue,
+      diagnosticCode,
       status,
     });
-    redirect(`/auth/select-role?status=${status}`);
+    const codeParam = diagnosticCode ? `&code=${encodeURIComponent(diagnosticCode)}` : '';
+    redirect(`/auth/select-role?status=${status}${codeParam}`);
   }
 
   if (!user) {
@@ -64,11 +70,15 @@ export async function requireRole(
       if (link.accountStatus !== 'active') {
         redirect('/auth/select-role?status=account_unavailable');
       }
+      const diagCode =
+        diagnosticCode ||
+        (await diagnoseNullActorForLinkedUser({ linkedProfileId: link.profileId }));
       logServerEvent('warn', 'REQUIRE_ROLE_ISSUER_OR_TOKEN_MISMATCH', {
         expectedRole,
+        diagCode,
         hasRole: Boolean(link.role),
       });
-      redirect('/auth/select-role?status=auth_sync');
+      redirect(`/auth/select-role?status=auth_sync&code=${encodeURIComponent(diagCode)}`);
     }
     if (link.status === 'unavailable') {
       const status =

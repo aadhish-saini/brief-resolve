@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  diagnoseNullActorForLinkedUser,
   getActiveClerkUserId,
   readWorkspaceIdentity,
   resolveServerClerkLink,
@@ -46,7 +47,8 @@ export async function GET() {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { user, provider, signedIn, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
+    const { user, provider, signedIn, unavailable, setupIssue, diagnosticCode } =
+      await readWorkspaceIdentity(supabase);
 
     if (!signedIn) {
       return sessionResponse({
@@ -64,6 +66,7 @@ export async function GET() {
     if (unavailable) {
       const serverLink = await resolveServerClerkLink();
       const status = mapSetupIssueToStatus(setupIssue);
+      const codeParam = diagnosticCode ? `&code=${encodeURIComponent(diagnosticCode)}` : '';
       return sessionResponse(
         {
           configured: true,
@@ -71,8 +74,9 @@ export async function GET() {
           provider,
           workspaceReady: false,
           setupIssue,
+          diagnosticCode,
           role: serverLink.status === 'linked' ? serverLink.role : null,
-          redirectPath: `/auth/select-role?status=${status}`,
+          redirectPath: `/auth/select-role?status=${status}${codeParam}`,
           error:
             setupIssue === 'jwt_rejected'
               ? 'Workspace authentication sync failed.'
@@ -98,6 +102,9 @@ export async function GET() {
             redirectPath: '/auth/select-role?status=account_unavailable',
           });
         }
+        const diagCode =
+          diagnosticCode ||
+          (await diagnoseNullActorForLinkedUser({ linkedProfileId: serverLink.profileId }));
         return sessionResponse(
           {
             configured: true,
@@ -105,10 +112,11 @@ export async function GET() {
             provider: 'clerk',
             workspaceReady: false,
             setupIssue: 'jwt_rejected',
+            diagnosticCode: diagCode,
             user: { id: serverLink.profileId },
             role: serverLink.role,
             roleSource: serverLink.role ? 'profile' : 'unset',
-            redirectPath: '/auth/select-role?status=auth_sync',
+            redirectPath: `/auth/select-role?status=auth_sync&code=${encodeURIComponent(diagCode)}`,
             error: 'Workspace authentication sync failed.',
           },
           503

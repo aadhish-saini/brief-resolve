@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
 import {
   createClerkScopedSupabaseClient,
+  diagnoseNullActorForLinkedUser,
   readWorkspaceIdentity,
   resolveServerClerkLink,
 } from '@/lib/auth/identity';
@@ -77,15 +78,21 @@ export async function GET(request: NextRequest) {
         if (identity.unavailable) {
           logServerEvent('warn', 'CLERK_COMPLETE_LINKED_BUT_JWT_FAILED', {
             setupIssue: identity.setupIssue,
+            diagnosticCode: identity.diagnosticCode,
           });
           const url = new URL('/auth/select-role', origin);
           url.searchParams.set('status', mapSetupIssueToStatus(identity.setupIssue));
+          if (identity.diagnosticCode) url.searchParams.set('code', identity.diagnosticCode);
           return redirectAndClear(url);
         }
         if (!identity.user) {
-          logServerEvent('warn', 'CLERK_COMPLETE_LINKED_BUT_ACTOR_NULL', {});
+          const diagCode =
+            identity.diagnosticCode ||
+            (await diagnoseNullActorForLinkedUser({ linkedProfileId: link.profileId }));
+          logServerEvent('warn', 'CLERK_COMPLETE_LINKED_BUT_ACTOR_NULL', { diagCode });
           const url = new URL('/auth/select-role', origin);
           url.searchParams.set('status', 'auth_sync');
+          url.searchParams.set('code', diagCode);
           return redirectAndClear(url);
         }
       }
@@ -122,8 +129,12 @@ export async function GET(request: NextRequest) {
       if (clerkSupabase) {
         const identity = await readWorkspaceIdentity(clerkSupabase);
         if (identity.unavailable || !identity.user) {
+          const diagCode =
+            identity.diagnosticCode ||
+            (!identity.user ? await diagnoseNullActorForLinkedUser() : undefined);
           logServerEvent('warn', 'CLERK_COMPLETE_ASSIGNED_BUT_JWT_FAILED', {
             setupIssue: identity.setupIssue,
+            diagnosticCode: diagCode,
             actorMissing: !identity.user,
           });
           const url = new URL('/auth/select-role', origin);
@@ -131,6 +142,7 @@ export async function GET(request: NextRequest) {
             'status',
             identity.unavailable ? mapSetupIssueToStatus(identity.setupIssue) : 'auth_sync'
           );
+          if (diagCode) url.searchParams.set('code', diagCode);
           return redirectAndClear(url);
         }
       }

@@ -16,6 +16,174 @@ export type WorkspaceSetupIssue =
   | 'connection'
   | 'account_unavailable';
 
+export type AuthDiagnosticCode =
+  | 'AUTH_CLERK_UNCONFIGURED'
+  | 'AUTH_TOKEN_MISSING'
+  | 'AUTH_TOKEN_EXPIRED'
+  | 'AUTH_ROLE_CLAIM_MISSING'
+  | 'AUTH_JWT_REJECTED'
+  | 'AUTH_RPC_MISSING'
+  | 'AUTH_RLS_DENIED'
+  | 'AUTH_ACTOR_NULL_LINKED'
+  | 'AUTH_ISSUER_MISMATCH'
+  | 'AUTH_ACCOUNT_UNAVAILABLE'
+  | 'AUTH_DB_CONNECTION';
+
+const VALID_DIAGNOSTIC_CODES = new Set<string>([
+  'AUTH_CLERK_UNCONFIGURED',
+  'AUTH_TOKEN_MISSING',
+  'AUTH_TOKEN_EXPIRED',
+  'AUTH_ROLE_CLAIM_MISSING',
+  'AUTH_JWT_REJECTED',
+  'AUTH_RPC_MISSING',
+  'AUTH_RLS_DENIED',
+  'AUTH_ACTOR_NULL_LINKED',
+  'AUTH_ISSUER_MISMATCH',
+  'AUTH_ACCOUNT_UNAVAILABLE',
+  'AUTH_DB_CONNECTION',
+]);
+
+export function sanitizeDiagnosticCode(value: string | undefined): AuthDiagnosticCode | undefined {
+  return value && VALID_DIAGNOSTIC_CODES.has(value) ? (value as AuthDiagnosticCode) : undefined;
+}
+
+interface SafeTokenDiagnostics {
+  tokenPresent: boolean;
+  parseable: boolean;
+  hasRoleClaim: boolean;
+  roleClaimIsAuthenticated: boolean;
+  roleClaimValue: string;
+  isExpired: boolean;
+  issuerHost: string;
+  issuerHasTrailingSlash: boolean;
+  hasValidSubPrefix: boolean;
+}
+
+/**
+ * Extracts ONLY non-sensitive structural flags from a Clerk session JWT payload
+ * for diagnostic logging. Never logs the raw JWT, signature, subject ID, or email.
+ */
+function inspectClerkTokenSafely(token: string | null | undefined): SafeTokenDiagnostics {
+  if (!token) {
+    return {
+      tokenPresent: false,
+      parseable: false,
+      hasRoleClaim: false,
+      roleClaimIsAuthenticated: false,
+      roleClaimValue: 'missing_token',
+      isExpired: false,
+      issuerHost: '',
+      issuerHasTrailingSlash: false,
+      hasValidSubPrefix: false,
+    };
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) {
+    return {
+      tokenPresent: true,
+      parseable: false,
+      hasRoleClaim: false,
+      roleClaimIsAuthenticated: false,
+      roleClaimValue: 'unparseable',
+      isExpired: false,
+      issuerHost: '',
+      issuerHasTrailingSlash: false,
+      hasValidSubPrefix: false,
+    };
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+      role?: unknown;
+      exp?: unknown;
+      iss?: unknown;
+      sub?: unknown;
+    };
+    const roleStr = typeof payload.role === 'string' ? payload.role : '';
+    const issStr = typeof payload.iss === 'string' ? payload.iss.trim() : '';
+    let issuerHost = '';
+    if (issStr) {
+      try {
+        issuerHost = new URL(issStr).host;
+      } catch {
+        issuerHost = 'invalid_url';
+      }
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    return {
+      tokenPresent: true,
+      parseable: true,
+      hasRoleClaim: roleStr.length > 0,
+      roleClaimIsAuthenticated: roleStr === 'authenticated',
+      roleClaimValue: roleStr ? (roleStr === 'authenticated' ? 'authenticated' : 'other') : 'absent',
+      isExpired: typeof payload.exp === 'number' && payload.exp < nowSec,
+      issuerHost,
+      issuerHasTrailingSlash: issStr.endsWith('/'),
+      hasValidSubPrefix: typeof payload.sub === 'string' && /^user_[A-Za-z0-9_-]+$/.test(payload.sub),
+    };
+  } catch {
+    return {
+      tokenPresent: true,
+      parseable: false,
+      hasRoleClaim: false,
+      roleClaimIsAuthenticated: false,
+      roleClaimValue: 'invalid_json',
+      isExpired: false,
+      issuerHost: '',
+      issuerHasTrailingSlash: false,
+      hasValidSubPrefix: false,
+    };
+  }
+}
+
+function pickDiagnosticCode(
+  setupIssue: WorkspaceSetupIssue,
+  error: { code?: string; message?: string; status?: number } | null,
+  tokenDiag: SafeTokenDiagnostics
+): AuthDiagnosticCode {
+  if (setupIssue === 'clerk_unconfigured') return 'AUTH_CLERK_UNCONFIGURED';
+  if (setupIssue === 'migration_required') return 'AUTH_RPC_MISSING';
+  if (setupIssue === 'account_unavailable') return 'AUTH_ACCOUNT_UNAVAILABLE';
+  if (!tokenDiag.tokenPresent) return 'AUTH_TOKEN_MISSING';
+  if (tokenDiag.isExpired) return 'AUTH_TOKEN_EXPIRED';
+  if (tokenDiag.parseable && !tokenDiag.roleClaimIsAuthenticated) return 'AUTH_ROLE_CLAIM_MISSING';
+  if (error?.code === '42501') return 'AUTH_RLS_DENIED';
+  if (setupIssue === 'jwt_rejected') return 'AUTH_JWT_REJECTED';
+  return 'AUTH_DB_CONNECTION';
+}
+
+export async function diagnoseNullActorForLinkedUser(params?: {
+  linkedProfileId?: string;
+}): Promise<AuthDiagnosticCode> {
+  try {
+    const session = await auth();
+    const token = session.userId ? await session.getToken() : null;
+    const tokenDiag = inspectClerkTokenSafely(token);
+    const code: AuthDiagnosticCode = !tokenDiag.tokenPresent
+      ? 'AUTH_TOKEN_MISSING'
+      : tokenDiag.isExpired
+      ? 'AUTH_TOKEN_EXPIRED'
+      : tokenDiag.parseable && !tokenDiag.roleClaimIsAuthenticated
+      ? 'AUTH_ROLE_CLAIM_MISSING'
+      : tokenDiag.issuerHasTrailingSlash
+      ? 'AUTH_ISSUER_MISMATCH'
+      : 'AUTH_ACTOR_NULL_LINKED';
+
+    logServerEvent('error', 'WORKSPACE_ACTOR_NULL_WHILE_LINKED', {
+      diagCode: code,
+      hasLinkedProfile: Boolean(params?.linkedProfileId),
+      ...tokenDiag,
+    });
+    return code;
+  } catch (err) {
+    logServerEvent('error', 'WORKSPACE_ACTOR_DIAG_FAILED', {
+      message: err instanceof Error ? err.message : 'diag failed',
+    });
+    return 'AUTH_ACTOR_NULL_LINKED';
+  }
+}
+
 export interface ClerkClaims {
   userId: string;
   issuer: string;
@@ -256,6 +424,7 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
   signedIn: boolean;
   unavailable: boolean;
   setupIssue?: WorkspaceSetupIssue;
+  diagnosticCode?: AuthDiagnosticCode;
 }> {
   if (!isClerkConfigured()) {
     return {
@@ -264,16 +433,67 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
       signedIn: false,
       unavailable: true,
       setupIssue: 'clerk_unconfigured',
+      diagnosticCode: 'AUTH_CLERK_UNCONFIGURED',
     };
   }
 
-  const clerkUserId = await getActiveClerkUserId();
-  if (!clerkUserId) {
+  let session: Awaited<ReturnType<typeof auth>>;
+  try {
+    session = await auth();
+  } catch (err) {
+    logServerEvent('warn', 'CLERK_AUTH_READ_FAILED', {
+      message: err instanceof Error ? err.message : 'Unable to read Clerk auth state',
+    });
     return {
       user: null,
       provider: null,
       signedIn: false,
       unavailable: false,
+    };
+  }
+
+  if (!session.userId) {
+    return {
+      user: null,
+      provider: null,
+      signedIn: false,
+      unavailable: false,
+    };
+  }
+
+  // Inspect Clerk session token metadata BEFORE querying Supabase so missing tokens
+  // never silently fall back to the anonymous publishable key.
+  let sessionToken: string | null = null;
+  try {
+    sessionToken = await session.getToken();
+  } catch (err) {
+    logServerEvent('error', 'WORKSPACE_IDENTITY_GET_TOKEN_FAILED', {
+      diagCode: 'AUTH_TOKEN_MISSING',
+      message: err instanceof Error ? err.message : 'getToken failed',
+    });
+    return {
+      user: null,
+      provider: 'clerk',
+      signedIn: true,
+      unavailable: true,
+      setupIssue: 'jwt_rejected',
+      diagnosticCode: 'AUTH_TOKEN_MISSING',
+    };
+  }
+
+  const tokenDiag = inspectClerkTokenSafely(sessionToken);
+  if (!tokenDiag.tokenPresent) {
+    logServerEvent('error', 'WORKSPACE_IDENTITY_TOKEN_MISSING', {
+      diagCode: 'AUTH_TOKEN_MISSING',
+      ...tokenDiag,
+    });
+    return {
+      user: null,
+      provider: 'clerk',
+      signedIn: true,
+      unavailable: true,
+      setupIssue: 'jwt_rejected',
+      diagnosticCode: 'AUTH_TOKEN_MISSING',
     };
   }
 
@@ -293,11 +513,18 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
       message: error.message,
       status: (error as { status?: number }).status,
     });
+    const diagnosticCode = pickDiagnosticCode(
+      setupIssue,
+      { code: error.code, message: error.message, status: (error as { status?: number }).status },
+      tokenDiag
+    );
     logServerEvent('error', 'WORKSPACE_IDENTITY_RPC_FAILED', {
+      diagCode: diagnosticCode,
       code: error.code,
       status: (error as { status?: number }).status,
       message: error.message,
       setupIssue,
+      ...tokenDiag,
     });
     return {
       user: null,
@@ -305,6 +532,7 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
       signedIn: true,
       unavailable: true,
       setupIssue,
+      diagnosticCode,
     };
   }
 
@@ -313,10 +541,20 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
       ? { id: profileId, app_metadata: {}, user_metadata: {} }
       : null;
 
+  if (!user && tokenDiag.parseable && !tokenDiag.roleClaimIsAuthenticated) {
+    logServerEvent('warn', 'WORKSPACE_IDENTITY_MISSING_ROLE_CLAIM', {
+      diagCode: 'AUTH_ROLE_CLAIM_MISSING',
+      ...tokenDiag,
+    });
+  }
+
   return {
     user,
     provider: 'clerk',
     signedIn: true,
     unavailable: false,
+    ...(!user && tokenDiag.parseable && !tokenDiag.roleClaimIsAuthenticated
+      ? { diagnosticCode: 'AUTH_ROLE_CLAIM_MISSING' as const }
+      : {}),
   };
 }
