@@ -3,9 +3,6 @@ import { redirect } from 'next/navigation';
 import { AuthModalProvider } from '@/components/auth/AuthModalContext';
 import Landing from '@/components/landing/replica/landing.jsx';
 import { ClerkAuthScreen } from '@/components/auth/ClerkAuthScreen';
-<<<<<<< HEAD
-import { isClerkConfigured } from '@/lib/auth/provider';
-=======
 import {
   createClerkScopedSupabaseClient,
   getActiveClerkUserId,
@@ -16,7 +13,6 @@ import { isClerkConfigured } from '@/lib/auth/provider';
 import { getRoleHomePath } from '@/lib/supabase/roles';
 
 export const dynamic = 'force-dynamic';
->>>>>>> c7c50de (Clerk auth role select fix)
 
 export const metadata: Metadata = {
   title: 'Welcome Back — BriefResolve',
@@ -24,8 +20,6 @@ export const metadata: Metadata = {
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ verify?: string }> }) {
-<<<<<<< HEAD
-=======
   const activeClerkUserId = await getActiveClerkUserId();
   if (activeClerkUserId) {
     const link = await resolveServerClerkLink();
@@ -66,8 +60,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     }
     redirect('/auth/select-role');
   }
-
->>>>>>> c7c50de (Clerk auth role select fix)
   const { verify } = await searchParams;
   if (verify === 'required' && isClerkConfigured()) return <ClerkAuthScreen />;
 

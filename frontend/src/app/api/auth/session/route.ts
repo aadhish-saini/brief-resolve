@@ -14,8 +14,6 @@ function sessionResponse(body: object, status = 200) {
   return NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
-<<<<<<< HEAD
-=======
 function mapSetupIssueToStatus(
   setupIssue?: 'migration_required' | 'clerk_unconfigured' | 'jwt_rejected' | 'connection' | 'account_unavailable'
 ): string {
@@ -24,8 +22,6 @@ function mapSetupIssueToStatus(
   if (setupIssue === 'account_unavailable') return 'account_unavailable';
   return 'connection';
 }
-
->>>>>>> c7c50de (Clerk auth role select fix)
 /**
  * Server-side Clerk session inspection endpoint.
  * Distinguishes signed-out, new/unlinked, active linked, and workspace-unavailable states
@@ -35,19 +31,6 @@ export async function GET() {
   if (!isClerkConfigured() || !isSupabaseConfigured()) {
     const clerkUserId = await getActiveClerkUserId();
     const signedIn = Boolean(clerkUserId);
-<<<<<<< HEAD
-    return sessionResponse(
-      {
-        configured: false,
-        authenticated: signedIn,
-        provider: signedIn ? 'clerk' : null,
-        user: null,
-        role: null,
-        roleSource: 'unset',
-        redirectPath: signedIn ? '/auth/select-role' : null,
-      },
-    );
-=======
     return sessionResponse({
       configured: false,
       authenticated: signedIn,
@@ -59,7 +42,6 @@ export async function GET() {
       roleSource: 'unset',
       redirectPath: signedIn ? '/auth/select-role?status=setup' : null,
     });
->>>>>>> c7c50de (Clerk auth role select fix)
   }
 
   try {
@@ -80,11 +62,8 @@ export async function GET() {
     }
 
     if (unavailable) {
-<<<<<<< HEAD
-=======
       const serverLink = await resolveServerClerkLink();
       const status = mapSetupIssueToStatus(setupIssue);
->>>>>>> c7c50de (Clerk auth role select fix)
       return sessionResponse(
         {
           configured: true,
@@ -104,19 +83,6 @@ export async function GET() {
     }
 
     if (!user) {
-<<<<<<< HEAD
-      return sessionResponse(
-        {
-          configured: true,
-          authenticated: signedIn,
-          provider,
-          user: null,
-          role: null,
-          roleSource: 'unset',
-          redirectPath: signedIn ? '/auth/select-role' : null,
-        },
-      );
-=======
       const serverLink = await resolveServerClerkLink();
       if (serverLink.status === 'linked') {
         if (serverLink.accountStatus !== 'active') {
@@ -177,7 +143,6 @@ export async function GET() {
         roleSource: 'unset',
         redirectPath: '/auth/select-role',
       });
->>>>>>> c7c50de (Clerk auth role select fix)
     }
 
     const { data: profile, error: profileError } = await supabase
@@ -212,26 +177,6 @@ export async function GET() {
       profileRowFound: Boolean(profile),
     });
 
-<<<<<<< HEAD
-    return sessionResponse(
-      {
-        configured: true,
-        authenticated: true,
-        provider: 'clerk',
-        user: {
-          id: user.id,
-          email: profile?.email || user.email,
-          fullName: profile?.full_name || user.user_metadata?.full_name || '',
-          avatarUrl: profile?.avatar_url || user.user_metadata?.avatar_url || null,
-        },
-        role: resolved.role,
-        roleSource: resolved.source,
-        profileTableReady: !profileError,
-        redirectPath: resolved.role ? getRoleHomePath(resolved.role) : null,
-      },
-    );
-  } catch {
-=======
     return sessionResponse({
       configured: true,
       authenticated: true,
@@ -252,7 +197,6 @@ export async function GET() {
     logServerEvent('error', 'SESSION_ROUTE_EXCEPTION', {
       message: err instanceof Error ? err.message : 'Unable to validate session',
     });
->>>>>>> c7c50de (Clerk auth role select fix)
     return sessionResponse(
       {
         configured: true,

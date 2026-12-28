@@ -44,8 +44,6 @@ export default async function SelectRolePage({
 
   if (!isSupabaseConfigured()) {
     return <SetupUnavailable reason="setup" />;
-<<<<<<< HEAD
-=======
   }
 
   const { role, link, status } = await searchParams;
@@ -54,16 +52,12 @@ export default async function SelectRolePage({
   // Clicking "Retry workspace" reloads `/auth/select-role` without `?status=...` to re-run checks.
   if (isKnownStatusReason(status)) {
     return <SetupUnavailable reason={status} />;
->>>>>>> c7c50de (Clerk auth role select fix)
   }
 
   const supabase = await createSupabaseServerClient();
   const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
 
   if (unavailable) {
-<<<<<<< HEAD
-    return <SetupUnavailable reason={setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured' ? 'setup' : 'connection'} />;
-=======
     const reason: keyof typeof workspaceMessages =
       setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured'
         ? 'setup'
@@ -96,7 +90,6 @@ export default async function SelectRolePage({
           : 'connection';
       return <SetupUnavailable reason={reason} />;
     }
->>>>>>> c7c50de (Clerk auth role select fix)
   }
 
   const { data: profile, error: profileError } = user
@@ -151,12 +144,6 @@ export default async function SelectRolePage({
   );
 }
 
-<<<<<<< HEAD
-const workspaceMessages = {
-  'server-key': 'You’re signed in. Workspace setup needs the project administrator to configure the server’s database key.',
-  setup: 'You’re signed in. The team needs to finish configuring the project database before you can open a workspace.',
-  connection: 'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.',
-=======
 const workspaceTitles = {
   'server-key': 'Workspace setup is incomplete',
   setup: 'Workspace setup is incomplete',
@@ -176,21 +163,12 @@ const workspaceMessages = {
     'This BriefResolve account is currently unavailable or suspended. Contact support or sign in with a different account.',
   connection:
     'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.',
->>>>>>> c7c50de (Clerk auth role select fix)
 };
 
 function SetupUnavailable({ reason = 'connection' }: { reason?: keyof typeof workspaceMessages }) {
   return (
     <main className="grid min-h-screen place-items-center bg-[#F6F9FC] px-4 py-10">
       <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
-<<<<<<< HEAD
-        <h1 className="text-2xl font-semibold">{reason === 'connection' ? 'Workspace temporarily unavailable' : 'Workspace setup is incomplete'}</h1>
-        <p className="mt-3 text-slate-600">{workspaceMessages[reason]}</p>
-        <div className="mt-4 flex flex-wrap justify-center gap-x-5 text-sm font-semibold text-blue-800">
-          <a href="/auth/select-role" className="inline-flex min-h-11 items-center hover:underline">Retry workspace</a>
-          <Link href="/help" className="inline-flex min-h-11 items-center hover:underline">Get help</Link>
-          <Link href="/" className="inline-flex min-h-11 items-center hover:underline">Back to BriefResolve</Link>
-=======
         <h1 className="text-2xl font-semibold text-[#172B4D]">{workspaceTitles[reason]}</h1>
         <p className="mt-3 text-slate-600">{workspaceMessages[reason]}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm font-semibold text-blue-800">
@@ -206,7 +184,6 @@ function SetupUnavailable({ reason = 'connection' }: { reason?: keyof typeof wor
         </div>
         <div className="mt-2 border-t border-slate-100 pt-2">
           <SignOutActionButton />
->>>>>>> c7c50de (Clerk auth role select fix)
         </div>
       </div>
     </main>

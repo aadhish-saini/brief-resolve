@@ -60,25 +60,16 @@ export async function resolveSessionRedirectPath(): Promise<{
     error?: string;
   };
   if (!res.ok) {
-<<<<<<< HEAD
-    if (payload.authenticated) return { ok: true, redirectPath: '/auth/select-role' };
-=======
     if (payload.authenticated) {
       return { ok: true, redirectPath: payload.redirectPath || '/auth/select-role?status=connection' };
     }
->>>>>>> c7c50de (Clerk auth role select fix)
     return { ok: false, error: payload.error || 'Could not verify your workspace account.' };
   }
   if (!payload.authenticated) {
     return { ok: false, error: 'Your sign-in session could not be verified. Please sign in again.' };
   }
-<<<<<<< HEAD
-  if (payload.role && payload.redirectPath) {
-    return { ok: true, role: payload.role, redirectPath: payload.redirectPath };
-=======
   if (payload.redirectPath) {
     return { ok: true, role: payload.role ?? undefined, redirectPath: payload.redirectPath };
->>>>>>> c7c50de (Clerk auth role select fix)
   }
   return { ok: true, redirectPath: '/auth/select-role' };
 }
