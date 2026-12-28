@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
-import { ClerkProvider } from '@clerk/nextjs';
 import localFont from 'next/font/local';
 import './globals.css';
 import { ConnectionStatusBanner } from '@/components/ui/ConnectionStatusBanner';
-import { isClerkConfigured } from '@/lib/auth/provider';
 import { TopProgressBar } from '@/components/ui/TopProgressBar';
 
 const instrumentSans = localFont({
@@ -40,7 +38,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${instrumentSans.variable} ${urbanist.variable}`}>
       <body className="font-sans antialiased bg-[#f3f5f8] text-[#172b4d] selection:bg-[#dbeafe] selection:text-[#1d4ed8]">
-        {isClerkConfigured() ? <ClerkProvider signInUrl="/login" signUpUrl="/register" afterSignOutUrl="/">{content}</ClerkProvider> : content}
+        {content}
       </body>
     </html>
   );

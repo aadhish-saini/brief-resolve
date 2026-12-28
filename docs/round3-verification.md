@@ -2,7 +2,7 @@
 
 Use the configured test deployment, one client account, and one developer account with a published profile. Verify that `/api/health` shows Supabase online and workspace storage ready. Use standard analysis for the bakery exercise, or run an additional Gemini smoke check if `GEMINI_API_KEY` is configured.
 
-From `frontend/`, run `node scripts/verify-release.mjs https://frontend-kappa-beryl-61.vercel.app` to check public pages, protected routes, and production readiness. Set `BRIEFRESOLVE_EXPECT_AUTH=clerk` in the command environment to require Clerk. With `BRIEFRESOLVE_QA_API_KEY` set for a dedicated client account, the same command creates two QA briefs and checks both checkout outcomes, validation and replay. Keep the key local and revoke it after testing.
+From `frontend/`, run `node scripts/verify-release.mjs https://frontend-kappa-beryl-61.vercel.app` to check public pages, protected routes, and production readiness. Set `BRIEFRESOLVE_EXPECT_AUTH=supabase_jwt` to verify the JWT cutover. With `BRIEFRESOLVE_QA_API_KEY` set for a dedicated client account, the same command creates two QA briefs and checks both checkout outcomes, validation and replay. Keep the key local and revoke it after testing.
 
 | Judging criterion | Evidence to capture |
 | --- | --- |

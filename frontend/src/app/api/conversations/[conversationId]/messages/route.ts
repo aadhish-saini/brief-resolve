@@ -253,8 +253,7 @@ export async function POST(
 
     after(async () => {
       try {
-        // Use the admin client inside `after()` when configured so Clerk request context
-        // teardown after the response is sent cannot silently drop message notifications.
+        // Use the admin client for this notification lookup after the response is sent.
         const reader = isSupabaseAdminConfigured() ? createSupabaseAdminClient() : supabaseClient;
         const [{ data: conv }, { data: senderProf }] = await Promise.all([
           reader

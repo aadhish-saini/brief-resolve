@@ -1,20 +1,23 @@
-import { UserProfile } from '@clerk/nextjs';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { BrandLogo } from '@/components/ui/BrandLogo';
-import { getActiveClerkUserId } from '@/lib/auth/identity';
+import { SignOutActionButton } from '@/components/auth/SignOutActionButton';
+import { readWorkspaceIdentity } from '@/lib/auth/identity';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getRoleHomePath } from '@/lib/supabase/roles';
 
-export default async function Account() {
-  const clerkUserId = await getActiveClerkUserId();
-  if (!clerkUserId) redirect('/?auth=login&auth_error=Please+sign+in+to+manage+your+account.');
+export const dynamic = 'force-dynamic';
+export const metadata = { title: 'Account — BriefResolve' };
 
-  return (
-    <main className="min-h-screen bg-[#f6f9fc] px-5 py-8">
-      <div className="mx-auto max-w-5xl">
-        <BrandLogo href="/auth/select-role" />
-      </div>
-      <div className="flex justify-center py-10">
-        <UserProfile routing="hash" />
-      </div>
-    </main>
-  );
+export default async function AccountPage() {
+  const identity = await readWorkspaceIdentity(await createSupabaseServerClient());
+  if (!identity.signedIn || !identity.verified || !identity.role) redirect('/auth/select-role');
+  return <main className="grid min-h-screen place-items-center bg-slate-50 p-5">
+    <div className="grid w-full max-w-md gap-4 rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+      <h1 className="font-display text-3xl font-bold tracking-tight">Your account</h1>
+      <p className="text-sm text-slate-600">{identity.email}</p>
+      <Link href="/reset-password" className="font-semibold text-blue-800">Update password</Link>
+      <Link href={getRoleHomePath(identity.role)} className="font-semibold text-blue-800">Back to workspace</Link>
+      <SignOutActionButton />
+    </div>
+  </main>;
 }

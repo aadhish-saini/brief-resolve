@@ -216,7 +216,7 @@ export default function ClientSettingsPage() {
 
               <p className="text-[13px] sm:text-[13.5px] leading-relaxed text-[#475467] break-words">
                 Account Role: <strong className="text-[#101828]">Client</strong> (authenticated
-                via Clerk and enforced server-side via{' '}
+                and verified by BriefResolve via{' '}
                 <code className="font-mono text-[12px] bg-[#e1eefe] px-1.5 py-0.5 rounded break-all">
                   profiles.role
                 </code>{' '}
@@ -338,15 +338,15 @@ export default function ClientSettingsPage() {
 
               <div className="flex flex-col gap-2 text-[13px] min-w-0">
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <span className="font-medium text-[#101828]">Google OAuth</span>
+                  <span className="font-medium text-[#101828]">Email and password</span>
                   <span className="text-[12px] text-[#15803d] bg-[#e6f9ed] px-2.5 py-0.5 rounded-full shrink-0">
-                    Managed via Clerk
+                    Enabled
                   </span>
                 </div>
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
-                  <span className="font-medium text-[#101828]">GitHub OAuth</span>
+                  <span className="font-medium text-[#101828]">Email verification code</span>
                   <span className="text-[12px] text-[#15803d] bg-[#e6f9ed] px-2.5 py-0.5 rounded-full shrink-0">
-                    Managed via Clerk
+                    Required at sign-in
                   </span>
                 </div>
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">

@@ -1,62 +1,30 @@
-import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
-import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
-import { isClerkConfigured } from '@/lib/auth/provider';
+import { createServerClient } from '@supabase/ssr';
+import { NextResponse, type NextRequest } from 'next/server';
+import { getSupabasePublicConfig } from '@/lib/supabase/env';
 
-const isProtectedPage = createRouteMatcher([
-  '/client(.*)',
-  '/developer(.*)',
-  '/dashboard(.*)',
-  '/projects(.*)',
-  '/account(.*)',
-  '/auth/select-role(.*)',
-]);
+export async function middleware(request: NextRequest) {
+  const config = getSupabasePublicConfig();
+  let response = NextResponse.next({ request });
+  const supabase = config && createServerClient(config.url, config.publishableKey, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (records) => {
+        for (const { name, value } of records) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of records) response.cookies.set(name, value, options);
+      },
+    },
+  });
 
-/**
- * Clerk-ONLY Authentication Middleware.
- *
- * - Runs `clerkMiddleware` on all matched routes so `auth()` works in Server Components
- *   and Route Handlers.
- * - Redirects unauthenticated page requests for protected workspaces to the login modal.
- * - Role isolation (Client vs Developer) and database profile verification are enforced
- *   server-side in `requireRole()` and `requireApiAuth()`.
- * - Public API routes (`/api/health`, `/api/v1/briefs/*` API-key auth, `/api/auth/oauth-intent`)
- *   remain reachable and handle their own authorization.
- */
-const clerkOnlyMiddleware = clerkMiddleware(async (auth, request) => {
-  if (isProtectedPage(request)) {
-    const session = await auth();
-    if (!session.userId) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = '/';
-      loginUrl.searchParams.set('auth', 'login');
-      loginUrl.searchParams.set('auth_error', 'Please sign in to access your workspace.');
-      return NextResponse.redirect(loginUrl);
-    }
+  const claims = supabase ? (await supabase.auth.getClaims()).data?.claims : null;
+  const protectedPage = /^\/(client|developer|dashboard|projects|account)(?:\/|$)/.test(request.nextUrl.pathname);
+  if (!claims?.sub && protectedPage) {
+    const login = new URL('/login', request.url);
+    const redirect = NextResponse.redirect(login);
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    return redirect;
   }
-  return NextResponse.next();
-});
-
-export default function middleware(request: NextRequest, event: NextFetchEvent) {
-  if (!isClerkConfigured()) {
-    // Fail closed on protected workspace pages if Clerk env vars are missing
-    if (isProtectedPage(request)) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = '/';
-      loginUrl.searchParams.set('auth', 'login');
-      loginUrl.searchParams.set(
-        'auth_error',
-        'Clerk authentication is not configured yet. Please add Clerk keys.'
-      );
-      return NextResponse.redirect(loginUrl);
-    }
-    return NextResponse.next();
-  }
-
-  return clerkOnlyMiddleware(request, event);
+  return response;
 }
 
-export const config = {
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|icons/|images/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
-  ],
-};
+export const config = { matcher: ['/((?!api|_next/|favicon.ico|.*\\.[^/]+$).*)'] };

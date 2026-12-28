@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { aiConfigured } from '@/lib/analysis.mjs';
-import { isClerkConfigured } from '@/lib/auth/provider';
+import { isAuthEmailConfigured } from '@/lib/auth/email';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '@/lib/supabase/env';
 
@@ -12,8 +12,12 @@ async function checkWorkspaceStorage() {
       .select('id', { head: true })
       .limit(0)
       .abortSignal(AbortSignal.timeout(2500));
-    if (!error) return 'ready';
-    return status === 401 || status === 403 ? 'server_key_invalid' : 'unavailable';
+    if (error) return status === 401 || status === 403 ? 'server_key_invalid' : 'unavailable';
+    const { data: authReady, error: authError } = await createSupabaseAdminClient()
+      .rpc('briefresolve_email_auth_ready').abortSignal(AbortSignal.timeout(2500));
+    if (authError) return authError.code === 'PGRST202' || authError.code === '42883'
+      ? 'auth_migration_required' : 'unavailable';
+    return authReady === true ? 'ready' : 'auth_migration_required';
   } catch {
     return 'unavailable';
   }
@@ -26,8 +30,7 @@ async function checkWorkspaceStorage() {
  */
 export async function GET() {
   const supabaseConfig = getSupabasePublicConfig();
-  const clerkEnabled = isClerkConfigured();
-  const clerkSecretConfigured = Boolean(process.env.CLERK_SECRET_KEY?.trim());
+  const emailConfigured = isAuthEmailConfigured();
   let databaseReachable = false;
   let workspaceStatus = 'unconfigured';
 
@@ -53,8 +56,7 @@ export async function GET() {
     }
   }
 
-  const authReady = clerkEnabled && clerkSecretConfigured;
-  const healthy = authReady && databaseReachable && workspaceStatus === 'ready';
+  const healthy = emailConfigured && databaseReachable && workspaceStatus === 'ready';
   const commitSha = process.env.VERCEL_GIT_COMMIT_SHA ?? '';
 
   return NextResponse.json(
@@ -63,8 +65,8 @@ export async function GET() {
       timestamp: new Date().toISOString(),
       release: /^[0-9a-f]{40}$/.test(commitSha) ? commitSha.slice(0, 7) : null,
       services: {
-        auth: authReady ? 'clerk' : clerkEnabled ? 'clerk_secret_missing' : 'unconfigured',
-        oauthProviders: clerkEnabled ? 'clerk_managed_google_and_github' : 'unconfigured',
+        auth: supabaseConfig ? 'supabase_jwt' : 'unconfigured',
+        authEmail: emailConfigured ? 'configured' : 'sender_required',
         supabase: supabaseConfig ? (databaseReachable ? 'up' : 'unreachable') : 'unconfigured',
         workspace: workspaceStatus,
         ai: aiConfigured() ? 'configured' : 'unconfigured',

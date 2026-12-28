@@ -1,5 +1,7 @@
 # BriefResolve — Clerk-Only Authentication Migration & Deployment Guide
 
+This guide describes the previous release. Use the [JWT authentication deployment guide](jwt-auth-deployment.md) for the current setup and cutover.
+
 BriefResolve uses **Clerk** as its sole authentication and identity provider (email/password, Google OAuth, GitHub OAuth, sessions, password resets, and account management) and **Supabase** strictly for PostgreSQL database, Row Level Security (RLS), Storage (`briefresolve-files`), and Realtime.
 
 ---

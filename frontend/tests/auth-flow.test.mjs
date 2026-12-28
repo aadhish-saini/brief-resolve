@@ -1,102 +1,50 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFile } from 'node:fs/promises';
 import { getRoleHomePath, isValidRole, resolveAuthoritativeRole } from '../src/lib/supabase/roles.ts';
-import { getWorkspaceTokenIssue, inspectClerkTokenSafely } from '../src/lib/auth/workspace-token.ts';
+import { signInWithEmail, verifySignInCode, signUpWithEmail, completePasswordReset } from '../src/lib/auth/auth-service.ts';
 
-test('workspace token diagnostics distinguish missing roles, expired sessions, and malformed tokens', () => {
-  const claims = {
-    iss: 'https://clerk.example.test',
-    sub: 'user_TestAccount',
-    exp: Math.floor(Date.now() / 1000) + 60,
-  };
-  const fixture = payload => `header.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.fixture`;
-  const diagnose = (token) => getWorkspaceTokenIssue(inspectClerkTokenSafely(token));
-
-  assert.equal(diagnose(null), 'AUTH_TOKEN_MISSING');
-  assert.equal(diagnose('not-a-jwt'), 'AUTH_JWT_REJECTED');
-  assert.equal(diagnose(fixture(claims)), 'AUTH_ROLE_CLAIM_MISSING');
-  assert.equal(diagnose(fixture({ ...claims, role: 'anon' })), 'AUTH_ROLE_CLAIM_MISSING');
-  assert.equal(diagnose(fixture({ ...claims, role: 'authenticated', exp: 1 })), 'AUTH_TOKEN_EXPIRED');
-  assert.equal(diagnose(fixture({ ...claims, role: 'authenticated' })), null);
-});
-
-test('role helpers resolve valid Client and Developer dashboards cleanly', () => {
+test('role helpers resolve only Client and Developer dashboards', () => {
   assert.equal(isValidRole('client'), true);
   assert.equal(isValidRole('developer'), true);
   assert.equal(isValidRole('admin'), false);
   assert.equal(isValidRole(null), false);
-
   assert.equal(getRoleHomePath('client'), '/client/dashboard');
   assert.equal(getRoleHomePath('developer'), '/developer/dashboard');
 });
 
-test('resolveAuthoritativeRole treats missing profile role as unset (redirects to role selection)', () => {
-  const result = resolveAuthoritativeRole({
-    profileRole: null,
-    appMetadata: {},
-    userMetadata: {},
-    profileRowFound: false,
+test('workspace role defaults to unset and the saved role takes precedence', () => {
+  assert.deepEqual(resolveAuthoritativeRole({}), { role: null, source: 'unset' });
+  assert.deepEqual(resolveAuthoritativeRole({ profileRole: 'developer', userMetadata: { intended_role: 'client' } }),
+    { role: 'developer', source: 'profile' });
+});
+
+test('password sign-in and email verification send separate requests', async (t) => {
+  const requestedActions = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/auth/email');
+    assert.equal(options.method, 'POST');
+    const action = JSON.parse(options.body);
+    requestedActions.push(action);
+    return Response.json({ ok: true, redirectPath: action.action === 'login' ? '/auth/verify-email' : '/auth/select-role' });
   });
-  assert.deepEqual(result, { role: null, source: 'unset' });
+  assert.equal((await signInWithEmail('user@example.test', 'example-password')).redirectPath, '/auth/verify-email');
+  assert.equal((await verifySignInCode('012345')).redirectPath, '/auth/select-role');
+  assert.deepEqual(requestedActions, [
+    { action: 'login', email: 'user@example.test', password: 'example-password' },
+    { action: 'verify-login', code: '012345' },
+  ]);
 });
 
-test('resolveAuthoritativeRole prefers locked DB profile role over user metadata', () => {
-  const result = resolveAuthoritativeRole({
-    profileRole: 'developer',
-    appMetadata: {},
-    userMetadata: { intended_role: 'client' },
-    profileRowFound: true,
+test('sign-up submits terms consent and recovery sends the same email as the requested code', async (t) => {
+  const requestedActions = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    requestedActions.push(JSON.parse(options.body));
+    return Response.json({ ok: false, error: 'Try again later.' }, { status: 429 });
   });
-  assert.deepEqual(result, { role: 'developer', source: 'profile' });
-});
-
-test('auth flow avoids silent redirect loops and guards already-signed-in Clerk calls', async () => {
-  const [authService, clerkComplete, selectRole, serverAuth, authModalCtx, loginPage, registerPage] =
-    await Promise.all([
-      readFile(new URL('../src/lib/auth/auth-service.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../src/app/auth/clerk-complete/route.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../src/app/auth/select-role/page.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/lib/supabase/server-auth.ts', import.meta.url), 'utf8'),
-      readFile(new URL('../src/components/auth/AuthModalContext.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/app/login/page.tsx', import.meta.url), 'utf8'),
-      readFile(new URL('../src/app/register/page.tsx', import.meta.url), 'utf8'),
-    ]);
-
-  // auth-service intercepts existing sessions and Clerk already-signed-in errors
-  assert.match(authService, /isAlreadySignedInError/);
-  assert.match(authService, /if \(clerk\.session && clerk\.user\)/);
-
-  // clerk-complete uses primary DB server link RPC and checks explicit signup intent
-  assert.match(clerkComplete, /resolveServerClerkLink/);
-  assert.match(clerkComplete, /cookieIntent === 'signup'/);
-  assert.match(clerkComplete, /status.*auth_sync/);
-
-  // select-role stops redirect loops when status query param is set and provides sign out
-  assert.match(selectRole, /isKnownStatusReason\(status\)/);
-  assert.match(selectRole, /from=workspace-error/);
-  assert.match(selectRole, /SignOutActionButton/);
-
-  // server-auth passes explicit error status instead of blind redirect to /auth/select-role
-  assert.match(serverAuth, /\/auth\/select-role\?status=/);
-  assert.match(serverAuth, /resolveServerClerkLink/);
-
-  // AuthModalContext avoids bounce-looping on ?from=workspace-error and redirects signed-in users
-  assert.match(authModalCtx, /from.*workspace-error/);
-  assert.match(authModalCtx, /hasActiveBrowserClerkSession/);
-
-  // /login and /register redirect already-authenticated users server-side
-  assert.match(loginPage, /getActiveClerkUserId/);
-  assert.match(registerPage, /getActiveClerkUserId/);
-});
-
-test('SQL migration normalizes Clerk issuer trailing slashes and grants required table access', async () => {
-  const sql = await readFile(
-    new URL('../../backend/supabase/migrations/20261230_clerk_identity_resilience.sql', import.meta.url),
-    'utf8'
-  );
-  assert.match(sql, /rtrim\(link\.issuer, '\/'\)/);
-  assert.match(sql, /grant select on table public\.profiles to authenticated;/i);
-  assert.match(sql, /grant execute on function public\.briefresolve_get_clerk_link/i);
-  assert.match(sql, /notify pgrst, 'reload schema';/i);
+  const signup = await signUpWithEmail({ fullName: 'Example User', email: 'user@example.test', password: 'example-password', acceptTerms: true });
+  const reset = await completePasswordReset('user@example.test', '012345', 'another-password');
+  assert.equal(signup.error, 'Try again later.');
+  assert.equal(reset.error, 'Try again later.');
+  assert.equal(requestedActions[0].acceptTerms, true);
+  assert.deepEqual(requestedActions[1], { action: 'reset', email: 'user@example.test', code: '012345', password: 'another-password' });
 });

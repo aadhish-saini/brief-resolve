@@ -31,7 +31,7 @@ const sections: LegalSection[] = [
     id: 'providers',
     number: '4',
     title: 'Service providers',
-    content: <p><a href="https://vercel.com/legal/privacy-policy">Vercel</a> hosts the website. <a href="https://supabase.com/privacy">Supabase</a> stores workspace records and files. <a href="https://clerk.com/legal/privacy">Clerk</a> handles sign-in. If you choose Google or GitHub, that provider may share the profile details needed to sign you in. When enabled, human-verification services receive the data needed to check the browser challenge.</p>,
+    content: <p><a href="https://vercel.com/legal/privacy-policy">Vercel</a> hosts the website. <a href="https://supabase.com/privacy">Supabase</a> handles sign-in and stores workspace records and files. <a href="https://resend.com/legal/privacy-policy">Resend</a> delivers account verification and password reset emails.</p>,
   },
   {
     id: 'browser-data',
