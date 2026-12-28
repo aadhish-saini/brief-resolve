@@ -3,7 +3,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { analyzeProject } from '../src/lib/analysis.mjs';
 import { finalizeBrief, reconcileScope, updateAnswers } from '../src/lib/brief-workflow.mjs';
-import { usesClerk } from '../src/lib/auth/provider.ts';
 import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '../src/lib/supabase/env.ts';
 
 test('API key format matches Bearer regex and hashes deterministically via SHA-256', () => {
@@ -64,18 +63,19 @@ test('Kickoff Yes/No question validation regex accepts valid questions and rejec
   assert.equal(isValid('Should we allow pickup'), false);
 });
 
-test('usesClerk() reports Clerk configuration cleanly based on NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', () => {
-  const previous = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+test('getSupabasePublicConfig() accepts NEXT_PUBLIC_SUPABASE_ANON_KEY fallback safely', () => {
+  const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const prevPub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  const prevAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   try {
-    delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-    assert.equal(usesClerk(), false);
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = '   ';
-    assert.equal(usesClerk(), false);
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = 'pk_test_example';
-    assert.equal(usesClerk(), true);
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example-project.supabase.co';
+    delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon_public_test_value';
+    assert.equal(getSupabasePublicConfig()?.publishableKey, 'anon_public_test_value');
   } finally {
-    if (previous === undefined) delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-    else process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = previous;
+    if (prevUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = prevUrl;
+    if (prevPub === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevPub;
+    if (prevAnon === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = prevAnon;
   }
 });
 

@@ -1,16 +1,10 @@
-import { createClient } from '@supabase/supabase-js';
-import { auth } from '@clerk/nextjs/server';
-import { isClerkConfigured } from '@/lib/auth/provider';
-import { logServerEvent } from '@/lib/security/errors';
+import { createServerClient } from '@supabase/ssr';
+import { cookies } from 'next/headers';
 import { getSupabasePublicConfig } from './env';
 
 /**
  * Supabase server client for Server Components, Server Actions, and Route Handlers.
- *
- * Authentication is handled strictly by Clerk:
- * - Injects the active Clerk session JWT via `accessToken` so PostgreSQL RLS
- *   resolves `public.briefresolve_actor_id()` from `briefresolve_auth.clerk_identities`.
- * - Supabase is used strictly as the database, Storage, and Realtime backend.
+ * Always validates sessions via `supabase.auth.getUser()` rather than `getSession()`.
  */
 export async function createSupabaseServerClient() {
   const config = getSupabasePublicConfig();
@@ -20,26 +14,23 @@ export async function createSupabaseServerClient() {
     );
   }
 
-  return createClient(config.url, config.publishableKey, {
-    accessToken: async () => {
-      if (!isClerkConfigured()) return null;
-      try {
-        const session = await auth();
-        if (!session.userId) return null;
-        const token = await session.getToken();
-        if (!token) {
-          logServerEvent('warn', 'CLERK_SERVER_TOKEN_EMPTY', {
-            context: 'createSupabaseServerClient',
+  const cookieStore = await cookies();
+
+  return createServerClient(config.url, config.publishableKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
           });
+        } catch {
+          // Ignored when invoked from a read-only Server Component.
+          // Middleware handles session cookie refresh automatically.
         }
-        return token;
-      } catch (err) {
-        logServerEvent('warn', 'CLERK_SERVER_TOKEN_FAILED', {
-          context: 'createSupabaseServerClient',
-          message: err instanceof Error ? err.message : 'getToken failed',
-        });
-        return null;
-      }
+      },
     },
   });
 }

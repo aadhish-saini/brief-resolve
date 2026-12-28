@@ -2,13 +2,9 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthModalProvider } from '@/components/auth/AuthModalContext';
 import Landing from '@/components/landing/replica/landing.jsx';
-import {
-  createClerkScopedSupabaseClient,
-  getActiveClerkUserId,
-  readWorkspaceIdentity,
-  resolveServerClerkLink,
-} from '@/lib/auth/identity';
-import { getRoleHomePath } from '@/lib/supabase/roles';
+import { isSupabaseConfigured } from '@/lib/supabase/env';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,45 +22,28 @@ export default async function RegisterPage({
   const { role } = await searchParams;
   const initialRole = role === 'developer' ? 'developer' : 'client';
 
-  const activeClerkUserId = await getActiveClerkUserId();
-  if (activeClerkUserId) {
-    const link = await resolveServerClerkLink();
-    if (link.status === 'linked') {
-      if (link.accountStatus !== 'active') {
-        redirect('/auth/select-role?status=account_unavailable');
-      }
-      if (link.role) {
-        const clerkSupabase = await createClerkScopedSupabaseClient();
-        if (clerkSupabase) {
-          const identity = await readWorkspaceIdentity(clerkSupabase);
-          if (identity.unavailable) {
-            const status =
-              identity.setupIssue === 'migration_required' ||
-              identity.setupIssue === 'clerk_unconfigured'
-                ? 'setup'
-                : identity.setupIssue === 'jwt_rejected'
-                ? 'auth_sync'
-                : 'connection';
-            redirect(`/auth/select-role?status=${status}`);
-          }
-          if (!identity.user) {
-            redirect('/auth/select-role?status=auth_sync');
-          }
-        }
-        redirect(getRoleHomePath(link.role));
-      }
-      redirect(role === 'developer' ? '/auth/select-role?role=developer' : '/auth/select-role');
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      const resolved = resolveAuthoritativeRole({
+        profileRole: profile?.role,
+        appMetadata: (user.app_metadata ?? null) as Record<string, unknown> | null,
+        userMetadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
+        profileRowFound: Boolean(profile) && !profileError,
+      });
+
+      redirect(resolved.role ? getRoleHomePath(resolved.role) : '/auth/select-role');
     }
-    if (link.status === 'unavailable') {
-      const status =
-        link.setupIssue === 'migration_required' || link.setupIssue === 'clerk_unconfigured'
-          ? 'setup'
-          : link.setupIssue === 'jwt_rejected'
-          ? 'auth_sync'
-          : 'connection';
-      redirect(`/auth/select-role?status=${status}`);
-    }
-    redirect(role === 'developer' ? '/auth/select-role?role=developer' : '/auth/select-role');
   }
 
   return (

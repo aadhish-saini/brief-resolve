@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Loader2, LogOut } from 'lucide-react';
-import { signOutUser } from '@/lib/auth/auth-service';
+import { signOutUser } from '@/lib/supabase/auth-service';
 
 export function SignOutActionButton() {
   const [signingOut, setSigningOut] = useState(false);

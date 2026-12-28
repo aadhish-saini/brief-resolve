@@ -18,7 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
-import { signOutUser } from '@/lib/auth/auth-service';
+import { signOutUser } from '@/lib/supabase/auth-service';
 
 interface ClientTopNavProps {
   onOpenMobileMenu: () => void;

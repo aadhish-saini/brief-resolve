@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Loader2, Trash2, X } from 'lucide-react';
-import { signOutUser } from '@/lib/auth/auth-service';
+import { signOutUser } from '@/lib/supabase/auth-service';
 
 interface DeleteAccountModalProps {
   isOpen: boolean;

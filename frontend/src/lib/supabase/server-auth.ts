@@ -1,12 +1,6 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@clerk/nextjs/server';
-import {
-  diagnoseNullActorForLinkedUser,
-  readWorkspaceIdentity,
-  resolveServerClerkLink,
-} from '@/lib/auth/identity';
-import { isClerkConfigured } from '@/lib/auth/provider';
-import { logServerEvent } from '@/lib/security/errors';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { createSupabaseAdminClient, isSupabaseAdminConfigured } from './admin';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
 import {
@@ -24,72 +18,24 @@ export interface VerifiedSessionUser {
 
 /**
  * Server Component guard used by `/client/layout.tsx` and `/developer/layout.tsx`.
- * Authenticates strictly via Clerk and authorizes against `public.profiles.role`.
+ * Authenticates via Supabase Auth and provides defense-in-depth alongside middleware
+ * so the wrong role's dashboard HTML is NEVER rendered or flashed.
  */
 export async function requireRole(
   expectedRole: UserRole
 ): Promise<VerifiedSessionUser | null> {
-  if (!isClerkConfigured()) {
-    redirect(
-      '/?auth=login&auth_error=Clerk+authentication+is+not+configured+yet.+Add+Clerk+keys+to+continue.'
-    );
-  }
-
-  const session = await auth();
-  if (!session.userId) {
-    redirect('/?auth=login&auth_error=Please+sign+in+to+access+your+workspace.');
-  }
-
   if (!isSupabaseConfigured()) {
-    redirect('/auth/select-role?status=setup');
+    return null;
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, unavailable, setupIssue, diagnosticCode } = await readWorkspaceIdentity(supabase);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
-  if (unavailable) {
-    const status =
-      setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured'
-        ? 'setup'
-        : setupIssue === 'jwt_rejected'
-        ? 'auth_sync'
-        : 'connection';
-    logServerEvent('warn', 'REQUIRE_ROLE_WORKSPACE_UNAVAILABLE', {
-      expectedRole,
-      setupIssue,
-      diagnosticCode,
-      status,
-    });
-    const codeParam = diagnosticCode ? `&code=${encodeURIComponent(diagnosticCode)}` : '';
-    redirect(`/auth/select-role?status=${status}${codeParam}`);
-  }
-
-  if (!user) {
-    const link = await resolveServerClerkLink();
-    if (link.status === 'linked') {
-      if (link.accountStatus !== 'active') {
-        redirect('/auth/select-role?status=account_unavailable');
-      }
-      const diagCode =
-        diagnosticCode ||
-        (await diagnoseNullActorForLinkedUser({ linkedProfileId: link.profileId }));
-      logServerEvent('warn', 'REQUIRE_ROLE_ISSUER_OR_TOKEN_MISMATCH', {
-        expectedRole,
-        diagCode,
-        hasRole: Boolean(link.role),
-      });
-      redirect(`/auth/select-role?status=auth_sync&code=${encodeURIComponent(diagCode)}`);
-    }
-    if (link.status === 'unavailable') {
-      const status =
-        link.setupIssue === 'migration_required' || link.setupIssue === 'clerk_unconfigured'
-          ? 'setup'
-          : link.setupIssue === 'jwt_rejected'
-          ? 'auth_sync'
-          : 'connection';
-      redirect(`/auth/select-role?status=${status}`);
-    }
-    redirect('/auth/select-role');
+  if (error || !user) {
+    redirect('/?auth=login&auth_error=Please+sign+in+to+access+your+workspace.');
   }
 
   const { data: profile, error: profileError } = await supabase
@@ -98,20 +44,11 @@ export async function requireRole(
     .eq('user_id', user.id)
     .maybeSingle();
 
-  if (profileError) {
-    logServerEvent('error', 'REQUIRE_ROLE_PROFILE_QUERY_FAILED', {
-      expectedRole,
-      code: profileError.code,
-      message: profileError.message,
-    });
-    redirect('/auth/select-role?status=connection');
-  }
-
   const resolved = resolveAuthoritativeRole({
     profileRole: profile?.role,
     appMetadata: (user.app_metadata ?? null) as Record<string, unknown> | null,
     userMetadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
-    profileRowFound: Boolean(profile),
+    profileRowFound: Boolean(profile) && !profileError,
   });
 
   if (!resolved.role || resolved.source === 'unset') {
@@ -127,5 +64,141 @@ export async function requireRole(
     email: user.email ?? null,
     role: resolved.role,
     roleSource: resolved.source,
+  };
+}
+
+export interface PersistRoleResult {
+  ok: boolean;
+  role: UserRole;
+  alreadyAssigned: boolean;
+  persistedTo?: 'admin' | 'user_metadata';
+  error?: string;
+}
+
+/**
+ * Safely binds an initial role (`client` | `developer`) for an authenticated user
+ * whose account genuinely has NO locked role yet.
+ *
+ * - NEVER overwrites an already assigned role.
+ * - Uses the server-only admin client (`app_metadata` + `public.profiles`) when
+ *   `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` is configured so the role
+ *   cannot be altered from the browser.
+ * - Falls back cleanly to user session metadata when admin credentials have not yet
+ *   been configured so new OAuth sign-ups still persist across logins.
+ */
+export async function persistInitialRoleForUser(
+  supabase: SupabaseClient,
+  user: User,
+  desiredRole: UserRole
+): Promise<PersistRoleResult> {
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  const profileRowFound = Boolean(profile) && !profileError;
+  const existing = resolveAuthoritativeRole({
+    profileRole: profile?.role,
+    appMetadata: (user.app_metadata ?? null) as Record<string, unknown> | null,
+    userMetadata: (user.user_metadata ?? null) as Record<string, unknown> | null,
+    profileRowFound,
+  });
+
+  if (existing.role) {
+    return {
+      ok: true,
+      role: existing.role,
+      alreadyAssigned: true,
+    };
+  }
+
+  if (isSupabaseAdminConfigured()) {
+    try {
+      const admin = createSupabaseAdminClient();
+      const nextAppMetadata = {
+        ...(user.app_metadata ?? {}),
+        role: desiredRole,
+        role_pending: false,
+      };
+
+      const { error: metaErr } = await admin.auth.admin.updateUserById(user.id, {
+        app_metadata: nextAppMetadata,
+      });
+
+      if (metaErr) {
+        return {
+          ok: false,
+          role: desiredRole,
+          alreadyAssigned: false,
+          error: metaErr.message,
+        };
+      }
+
+      if (profileRowFound) {
+        await admin
+          .from('profiles')
+          .update({ role: desiredRole })
+          .eq('user_id', user.id);
+      } else {
+        const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+        const fullName =
+          (typeof meta.full_name === 'string' && meta.full_name) ||
+          (typeof meta.name === 'string' && meta.name) ||
+          '';
+        const avatarUrl =
+          (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+          (typeof meta.picture === 'string' && meta.picture) ||
+          null;
+
+        await admin.from('profiles').upsert(
+          {
+            user_id: user.id,
+            email: user.email ?? '',
+            full_name: fullName,
+            avatar_url: avatarUrl,
+            role: desiredRole,
+          },
+          { onConflict: 'user_id', ignoreDuplicates: true }
+        );
+      }
+
+      return {
+        ok: true,
+        role: desiredRole,
+        alreadyAssigned: false,
+        persistedTo: 'admin',
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        role: desiredRole,
+        alreadyAssigned: false,
+        error: err instanceof Error ? err.message : 'Unable to persist role on server.',
+      };
+    }
+  }
+
+  const { error: updateErr } = await supabase.auth.updateUser({
+    data: {
+      ...(user.user_metadata ?? {}),
+      intended_role: desiredRole,
+    },
+  });
+
+  if (updateErr) {
+    return {
+      ok: false,
+      role: desiredRole,
+      alreadyAssigned: false,
+      error: updateErr.message,
+    };
+  }
+
+  return {
+    ok: true,
+    role: desiredRole,
+    alreadyAssigned: false,
+    persistedTo: 'user_metadata',
   };
 }

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -14,16 +15,19 @@ import {
 } from 'lucide-react';
 import { SocialAuthButtons } from './SocialAuthButtons';
 import { RoleSelector } from './RoleSelector';
+import {
+  CaptchaField,
+  isHCaptchaConfigured,
+  type CaptchaFieldHandle,
+} from './CaptchaField';
 import type { UserRole } from '@/lib/supabase/roles';
 import {
-  completePasswordReset,
   requestPasswordReset,
   signInWithEmail,
   signInWithOAuthProvider,
   signUpWithEmail,
-  verifySignUpEmailCode,
   type OAuthProvider,
-} from '@/lib/auth/auth-service';
+} from '@/lib/supabase/auth-service';
 import {
   validateLoginField,
   validateLoginForm,
@@ -57,6 +61,7 @@ export function AuthenticationModal({
   onModeChange,
   onClose,
 }: AuthenticationModalProps) {
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
 
   // Login state
@@ -77,15 +82,10 @@ export function AuthenticationModal({
   const [signupErrors, setSignupErrors] = useState<
     RegisterFormErrors & { acceptTerms?: string }
   >({});
-  const [signupVerifyCode, setSignupVerifyCode] = useState('');
-  const [signupVerifyPending, setSignupVerifyPending] = useState(false);
 
   // Forgot password state
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotError, setForgotError] = useState<string | undefined>();
-  const [resetCodeSent, setResetCodeSent] = useState(false);
-  const [resetCode, setResetCode] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
 
   // Shared status
   const [selectedRole, setSelectedRole] = useState<UserRole>(initialRole);
@@ -94,6 +94,15 @@ export function AuthenticationModal({
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; text: string } | null>(
     null
   );
+  const [captchaToken, setCaptchaToken] = useState<string>('');
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
+  const captchaRef = useRef<CaptchaFieldHandle>(null);
+  const captchaRequired = isHCaptchaConfigured();
+
+  function resetCaptcha() {
+    setCaptchaToken('');
+    captchaRef.current?.reset();
+  }
 
   useEffect(() => {
     setMounted(true);
@@ -129,11 +138,9 @@ export function AuthenticationModal({
     setLoginErrors({});
     setSignupErrors({});
     setForgotError(undefined);
-    setSignupVerifyPending(false);
-    setSignupVerifyCode('');
-    setResetCodeSent(false);
-    setResetCode('');
-    setResetNewPassword('');
+    setCaptchaToken('');
+    setCaptchaError(null);
+    captchaRef.current?.reset();
     setIsSubmitting(false);
     setOauthLoading(null);
     setFeedback(initialError ? { tone: 'error', text: initialError } : null);
@@ -148,7 +155,6 @@ export function AuthenticationModal({
     setFeedback(null);
     setOauthLoading(key);
 
-    // Both Google and GitHub route strictly through Clerk
     const result = await signInWithOAuthProvider(key, {
       role: selectedRole,
       intent: mode === 'signup' ? 'signup' : 'login',
@@ -159,13 +165,8 @@ export function AuthenticationModal({
         tone: 'error',
         text: result.error ?? `Could not start ${provider} authentication.`,
       });
-      return;
     }
-
-    if (result.redirectPath) {
-      onClose();
-      window.location.assign(result.redirectPath);
-    }
+    // When ok === true, Supabase redirects the browser to Google/GitHub.
   }
 
   async function handleLoginSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -178,13 +179,25 @@ export function AuthenticationModal({
       return;
     }
 
+    if (captchaRequired && !captchaToken) {
+      setCaptchaError('Please complete the CAPTCHA verification to sign in.');
+      return;
+    }
+
     setLoginErrors({});
+    setCaptchaError(null);
     setIsSubmitting(true);
 
-    const result = await signInWithEmail(loginEmail, loginPassword, selectedRole);
+    const result = await signInWithEmail(
+      loginEmail,
+      loginPassword,
+      selectedRole,
+      captchaToken || undefined
+    );
     setIsSubmitting(false);
 
     if (!result.ok) {
+      resetCaptcha();
       setFeedback({
         tone: 'error',
         text: result.error ?? 'Unable to sign in.',
@@ -192,9 +205,11 @@ export function AuthenticationModal({
       return;
     }
 
+    resetCaptcha();
     onClose();
     if (result.redirectPath) {
-      window.location.assign(result.redirectPath);
+      router.push(result.redirectPath);
+      router.refresh();
     }
   }
 
@@ -219,26 +234,13 @@ export function AuthenticationModal({
       return;
     }
 
-    if (signupVerifyPending) {
-      if (!signupVerifyCode.trim()) {
-        setFeedback({ tone: 'error', text: 'Enter the 6-digit verification code from your email.' });
-        return;
-      }
-      setIsSubmitting(true);
-      const verified = await verifySignUpEmailCode(signupVerifyCode, selectedRole);
-      setIsSubmitting(false);
-      if (!verified.ok) {
-        setFeedback({ tone: 'error', text: verified.error ?? 'Invalid verification code.' });
-        return;
-      }
-      onClose();
-      if (verified.redirectPath) {
-        window.location.assign(verified.redirectPath);
-      }
+    if (captchaRequired && !captchaToken) {
+      setCaptchaError('Please complete the CAPTCHA verification to create your account.');
       return;
     }
 
     setSignupErrors({});
+    setCaptchaError(null);
     setIsSubmitting(true);
 
     const result = await signUpWithEmail({
@@ -246,10 +248,12 @@ export function AuthenticationModal({
       email: signupEmail,
       password: signupPassword,
       role: selectedRole,
+      captchaToken: captchaToken || undefined,
     });
     setIsSubmitting(false);
 
     if (!result.ok) {
+      resetCaptcha();
       setFeedback({
         tone: 'error',
         text: result.error ?? 'Unable to create your account.',
@@ -257,18 +261,19 @@ export function AuthenticationModal({
       return;
     }
 
+    resetCaptcha();
     if (result.requiresEmailVerification) {
-      setSignupVerifyPending(true);
       setFeedback({
         tone: 'success',
-        text: result.message ?? 'Enter the 6-digit verification code sent to your email.',
+        text: result.message ?? 'Check your email to confirm your account.',
       });
       return;
     }
 
     onClose();
     if (result.redirectPath) {
-      window.location.assign(result.redirectPath);
+      router.push(result.redirectPath);
+      router.refresh();
     }
   }
 
@@ -286,50 +291,30 @@ export function AuthenticationModal({
       return;
     }
 
-    if (resetCodeSent) {
-      if (!resetCode.trim()) {
-        setFeedback({ tone: 'error', text: 'Enter the 6-digit reset code from your email.' });
-        return;
-      }
-      if (resetNewPassword.length < MIN_PASSWORD_LENGTH) {
-        setFeedback({
-          tone: 'error',
-          text: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
-        });
-        return;
-      }
-      setIsSubmitting(true);
-      const resetRes = await completePasswordReset(resetCode, resetNewPassword);
-      setIsSubmitting(false);
-      if (!resetRes.ok) {
-        setFeedback({ tone: 'error', text: resetRes.error ?? 'Unable to reset password.' });
-        return;
-      }
-      onClose();
-      if (resetRes.redirectPath) {
-        window.location.assign(resetRes.redirectPath);
-      }
+    if (captchaRequired && !captchaToken) {
+      setCaptchaError('Please complete the CAPTCHA verification to request a reset link.');
       return;
     }
 
     setForgotError(undefined);
+    setCaptchaError(null);
     setIsSubmitting(true);
 
-    const result = await requestPasswordReset(trimmed);
+    const result = await requestPasswordReset(trimmed, captchaToken || undefined);
     setIsSubmitting(false);
+    resetCaptcha();
 
     if (!result.ok) {
       setFeedback({
         tone: 'error',
-        text: result.error ?? 'Unable to send reset code.',
+        text: result.error ?? 'Unable to send reset link.',
       });
       return;
     }
 
-    setResetCodeSent(true);
     setFeedback({
       tone: 'success',
-      text: result.message ?? 'We sent a 6-digit reset code to your email.',
+      text: result.message ?? 'Password reset link sent.',
     });
   }
 
@@ -568,9 +553,26 @@ export function AuthenticationModal({
                     </button>
                   </div>
 
+                  <CaptchaField
+                    ref={captchaRef}
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      setCaptchaError(null);
+                    }}
+                    onExpire={() => {
+                      setCaptchaToken('');
+                      setCaptchaError('CAPTCHA expired. Please verify again.');
+                    }}
+                    onError={(msg) => {
+                      setCaptchaToken('');
+                      setCaptchaError(msg);
+                    }}
+                    error={captchaError}
+                  />
+
                   <button
                     type="submit"
-                    disabled={isBusy}
+                    disabled={isBusy || (captchaRequired && !captchaToken)}
                     className="mt-0.5 w-full h-[42px] rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
                   >
                     {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -862,45 +864,30 @@ export function AuthenticationModal({
                     )}
                   </div>
 
-                  <div id="clerk-captcha" />
-                  {signupVerifyPending && (
-                    <div>
-                      <label
-                        htmlFor="modal-signup-code"
-                        className="block text-[12.5px] font-medium text-[#172B4D] mb-1"
-                      >
-                        6-Digit Verification Code
-                      </label>
-                      <input
-                        id="modal-signup-code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        placeholder="Enter 6-digit code from email"
-                        value={signupVerifyCode}
-                        disabled={isBusy}
-                        onChange={(e) => {
-                          setSignupVerifyCode(e.target.value);
-                          setFeedback(null);
-                        }}
-                        className={`${inputBaseClass(false, true)} tracking-widest`}
-                      />
-                    </div>
-                  )}
+                  <CaptchaField
+                    ref={captchaRef}
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      setCaptchaError(null);
+                    }}
+                    onExpire={() => {
+                      setCaptchaToken('');
+                      setCaptchaError('CAPTCHA expired. Please verify again.');
+                    }}
+                    onError={(msg) => {
+                      setCaptchaToken('');
+                      setCaptchaError(msg);
+                    }}
+                    error={captchaError}
+                  />
 
                   <button
                     type="submit"
-                    disabled={isBusy}
+                    disabled={isBusy || (captchaRequired && !captchaToken)}
                     className="mt-0.5 w-full h-[42px] rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
                   >
                     {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>
-                      {oauthLoading
-                        ? `Redirecting to ${oauthLoading}…`
-                        : signupVerifyPending
-                        ? 'Verify & Continue'
-                        : 'Create Account'}
-                    </span>
+                    <span>{oauthLoading ? `Redirecting to ${oauthLoading}…` : 'Create Account'}</span>
                   </button>
 
                   {feedback && (
@@ -969,61 +956,30 @@ export function AuthenticationModal({
                     )}
                   </div>
 
-                  {resetCodeSent && (
-                    <>
-                      <div>
-                        <label
-                          htmlFor="modal-reset-code"
-                          className="block text-[13px] font-medium text-[#172B4D] mb-1.5"
-                        >
-                          6-Digit Reset Code
-                        </label>
-                        <input
-                          id="modal-reset-code"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          placeholder="123456"
-                          value={resetCode}
-                          disabled={isBusy}
-                          onChange={(e) => {
-                            setResetCode(e.target.value);
-                            setFeedback(null);
-                          }}
-                          className={`${inputBaseClass(false)} tracking-widest`}
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="modal-reset-password"
-                          className="block text-[13px] font-medium text-[#172B4D] mb-1.5"
-                        >
-                          New Password
-                        </label>
-                        <input
-                          id="modal-reset-password"
-                          type="password"
-                          autoComplete="new-password"
-                          placeholder={`Min ${MIN_PASSWORD_LENGTH} characters`}
-                          value={resetNewPassword}
-                          disabled={isBusy}
-                          onChange={(e) => {
-                            setResetNewPassword(e.target.value);
-                            setFeedback(null);
-                          }}
-                          className={inputBaseClass(false)}
-                        />
-                      </div>
-                    </>
-                  )}
+                  <CaptchaField
+                    ref={captchaRef}
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      setCaptchaError(null);
+                    }}
+                    onExpire={() => {
+                      setCaptchaToken('');
+                      setCaptchaError('CAPTCHA expired. Please verify again.');
+                    }}
+                    onError={(msg) => {
+                      setCaptchaToken('');
+                      setCaptchaError(msg);
+                    }}
+                    error={captchaError}
+                  />
 
                   <button
                     type="submit"
-                    disabled={isBusy}
+                    disabled={isBusy || (captchaRequired && !captchaToken)}
                     className="mt-1 w-full h-11 rounded-[12px] bg-[#2563EB] hover:bg-[#1D4ED8] inline-flex items-center justify-center gap-2 text-[14px] font-semibold text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 transition-all duration-150 disabled:opacity-70 cursor-pointer"
                   >
                     {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>{resetCodeSent ? 'Reset Password' : 'Send Reset Code'}</span>
+                    <span>Send Reset Link</span>
                   </button>
 
                   {feedback && (

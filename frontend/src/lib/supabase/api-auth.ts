@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { readWorkspaceIdentity, type WorkspaceUser } from '@/lib/auth/identity';
-import type { AuthProviderKind } from '@/lib/auth/provider';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from './admin';
 import { isSupabaseConfigured } from './env';
 import { createSupabaseServerClient } from './server';
@@ -25,8 +23,7 @@ export const ALLOWED_MIME_TYPES = new Set([
 export interface ApiAuthSuccess {
   ok: true;
   supabase: SupabaseClient;
-  user: WorkspaceUser;
-  provider: AuthProviderKind;
+  user: User;
   role: UserRole;
 }
 
@@ -36,7 +33,7 @@ export interface ApiAuthFailure {
 }
 
 /**
- * Authenticates the API caller and resolves their authoritative database role.
+ * Authenticates the API caller via Supabase Auth and resolves their authoritative database role.
  * Never trusts roles or user IDs supplied from request bodies or query strings.
  */
 export async function requireApiAuth(
@@ -53,27 +50,17 @@ export async function requireApiAuth(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { user, provider, signedIn, unavailable, setupIssue, diagnosticCode } =
-    await readWorkspaceIdentity(supabase);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
 
-  if (!user || !provider || unavailable) {
-    const errorMessage = unavailable
-      ? setupIssue === 'jwt_rejected'
-        ? 'Workspace authentication sync failed. Verify Clerk Third-Party Auth in Supabase.'
-        : 'Workspace identity is temporarily unavailable.'
-      : signedIn
-      ? 'Complete account setup first.'
-      : 'Authentication required.';
+  if (error || !user) {
     return {
       ok: false,
       response: NextResponse.json(
-        {
-          ok: false,
-          error: errorMessage,
-          ...(setupIssue ? { setupIssue } : {}),
-          ...(diagnosticCode ? { diagnosticCode } : {}),
-        },
-        { status: unavailable ? 503 : signedIn ? 403 : 401 }
+        { ok: false, error: 'Authentication required.' },
+        { status: 401 }
       ),
     };
   }
@@ -124,7 +111,7 @@ export async function requireApiAuth(
     };
   }
 
-  return { ok: true, supabase, user, provider, role: resolved.role };
+  return { ok: true, supabase, user, role: resolved.role };
 }
 
 /**

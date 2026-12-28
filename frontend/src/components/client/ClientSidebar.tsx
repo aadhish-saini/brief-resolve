@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
-import { signOutUser } from '@/lib/auth/auth-service';
+import { signOutUser } from '@/lib/supabase/auth-service';
 
 const AVATAR_BG = ['#0a73ff', '#b84bd6', '#2fbf55'];
 

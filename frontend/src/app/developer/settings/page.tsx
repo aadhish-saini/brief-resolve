@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, KeyRound, LogOut, Monitor, ShieldCheck, User } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
-import { signOutUser } from '@/lib/auth/auth-service';
+import { signOutUser } from '@/lib/supabase/auth-service';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 import { NotificationSoundToggle } from '@/components/notifications/NotificationSoundToggle';
 
@@ -233,7 +233,7 @@ export default function DeveloperSettingsPage() {
 
               <p className="text-[13px] sm:text-[13.5px] leading-relaxed text-[#475467] break-words">
                 Account Role: <strong className="text-[#101828]">Developer</strong> (authenticated
-                via Clerk and enforced server-side via{' '}
+                via Supabase Auth and enforced server-side via{' '}
                 <code className="font-mono text-[12px] bg-[#e1eefe] px-1.5 py-0.5 rounded break-all">
                   profiles.role
                 </code>{' '}
@@ -242,11 +242,11 @@ export default function DeveloperSettingsPage() {
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
                 <Link
-                  href="/account"
+                  href="/reset-password?mode=change"
                   className="w-full sm:w-auto min-h-[40px] px-4 dev-btn dev-soft text-[13px] font-medium inline-flex items-center justify-center gap-2"
                 >
                   <KeyRound className="w-4 h-4 shrink-0" />
-                  <span>Manage sign-in &amp; password</span>
+                  <span>Reset password</span>
                 </Link>
                 <button
                   type="button"
@@ -359,13 +359,13 @@ export default function DeveloperSettingsPage() {
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <span className="font-medium text-[#101828]">Google OAuth</span>
                   <span className="text-[12px] text-[#15803d] bg-[#e6f9ed] px-2.5 py-0.5 rounded-full shrink-0">
-                    Managed via Clerk
+                    Supabase Auth
                   </span>
                 </div>
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">
                   <span className="font-medium text-[#101828]">GitHub OAuth</span>
                   <span className="text-[12px] text-[#15803d] bg-[#e6f9ed] px-2.5 py-0.5 rounded-full shrink-0">
-                    Managed via Clerk
+                    Supabase Auth
                   </span>
                 </div>
                 <div className="rounded-[10px] border border-[#dbe8f6] bg-[#f8fbff] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 min-w-0">

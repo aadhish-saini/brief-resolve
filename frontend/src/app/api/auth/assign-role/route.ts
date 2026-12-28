@@ -1,17 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { assignClerkRole } from '@/lib/auth/clerk-onboarding';
-import { getActiveClerkUserId } from '@/lib/auth/identity';
-import { isClerkConfigured } from '@/lib/auth/provider';
-import { logServerEvent } from '@/lib/security/errors';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
-import { isValidRole } from '@/lib/supabase/roles';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { persistInitialRoleForUser } from '@/lib/supabase/server-auth';
+import { getRoleHomePath, isValidRole } from '@/lib/supabase/roles';
 
 /**
- * Assigns an initial role (`client` | `developer`) for an authenticated Clerk user
- * whose account genuinely has NO role assigned yet in `public.profiles`.
+ * Assigns an initial role (`client` | `developer`) for an authenticated Supabase Auth user
+ * whose account genuinely has NO role assigned yet.
  *
  * SECURITY:
- * - Authenticates strictly via Clerk (`auth()`).
+ * - Authenticates the caller via `supabase.auth.getUser()`.
  * - Refuses to overwrite any account that already has a locked role.
  */
 export async function POST(request: NextRequest) {
@@ -25,9 +23,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!isClerkConfigured() || !isSupabaseConfigured()) {
+  if (!isSupabaseConfigured()) {
     return NextResponse.json(
-      { ok: false, error: 'Authentication or database is not configured on the server.' },
+      { ok: false, error: 'Authentication is not configured on the server.' },
       { status: 503 }
     );
   }
@@ -47,21 +45,55 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const clerkUserId = await getActiveClerkUserId();
-    if (!clerkUserId) {
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
       return NextResponse.json(
         { ok: false, error: 'You must be signed in to complete account setup.' },
         { status: 401 }
       );
     }
 
-    return await assignClerkRole(body.role);
-  } catch (err) {
-    logServerEvent('error', 'ASSIGN_ROLE_ROUTE_EXCEPTION', {
-      message: err instanceof Error ? err.message : 'Unable to save role',
-    });
+    const result = await persistInitialRoleForUser(supabase, user, body.role);
+
+    if (result.alreadyAssigned) {
+      return NextResponse.json(
+        {
+          ok: true,
+          role: result.role,
+          redirectPath: getRoleHomePath(result.role),
+          alreadyAssigned: true,
+        },
+        { status: 200 }
+      );
+    }
+
+    if (!result.ok) {
+      return NextResponse.json(
+        { ok: false, error: result.error || 'Could not save your selected role.' },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json(
-      { ok: false, error: 'Unable to save your role right now. Please try again.' },
+      {
+        ok: true,
+        role: result.role,
+        redirectPath: getRoleHomePath(result.role),
+        persistedTo: result.persistedTo,
+      },
+      { status: 200 }
+    );
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to save your role right now.',
+      },
       { status: 500 }
     );
   }

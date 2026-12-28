@@ -10,7 +10,7 @@ const MAX_AGE_SECONDS = 600; // 10 minutes — enough to complete Google OAuth r
  * Stores the user's selected role (`client` | `developer`) and intent (`login` | `signup`)
  * in short-lived HttpOnly cookies right before redirecting to Google/GitHub OAuth.
  *
- * The role survives the Clerk redirect without placing account choices in provider URLs.
+ * The role survives the Supabase OAuth redirect without placing account choices in provider URLs.
  */
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin');

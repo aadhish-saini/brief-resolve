@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { aiConfigured } from '@/lib/analysis.mjs';
-import { isClerkConfigured } from '@/lib/auth/provider';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '@/lib/supabase/env';
 
@@ -22,47 +21,50 @@ async function checkWorkspaceStorage() {
 /**
  * GET /api/health
  * Minimal public uptime/health check.
- * Never exposes API keys, project URLs, table schemas, or internal stack traces.
  */
 export async function GET() {
   const supabaseConfig = getSupabasePublicConfig();
-  const clerkEnabled = isClerkConfigured();
-  const clerkSecretConfigured = Boolean(process.env.CLERK_SECRET_KEY?.trim());
   let databaseReachable = false;
+  let authReachable = false;
   let workspaceStatus = 'unconfigured';
 
   if (supabaseConfig) {
     const url = supabaseConfig.url.replace(/\/+$/, '');
     const apikey = supabaseConfig.publishableKey;
-    try {
-      const result = await fetch(`${url}/rest/v1/rpc/briefresolve_workflow_ready`, {
+    const [authRes, workspaceRes] = await Promise.allSettled([
+      fetch(`${url}/auth/v1/health`, {
+        headers: { apikey },
+        signal: AbortSignal.timeout(2500),
+        cache: 'no-store',
+      }),
+      fetch(`${url}/rest/v1/rpc/briefresolve_workflow_ready`, {
         method: 'POST',
         headers: { apikey, 'Content-Type': 'application/json' },
         body: '{}',
         signal: AbortSignal.timeout(2500),
         cache: 'no-store',
-      });
-      const body = result.status === 404 ? await result.json().catch(() => null) : null;
-      databaseReachable = Boolean(result.ok || body?.code === 'PGRST202');
-      workspaceStatus = result.ok
-        ? await checkWorkspaceStorage()
-        : body?.code === 'PGRST202' ? 'migration_required' : 'unavailable';
-    } catch {
-      databaseReachable = false;
-      workspaceStatus = 'unavailable';
-    }
+      }),
+    ]);
+
+    authReachable = authRes.status === 'fulfilled' && authRes.value.ok;
+    const result = workspaceRes.status === 'fulfilled' ? workspaceRes.value : null;
+    const body = result?.status === 404 ? await result.json().catch(() => null) : null;
+    databaseReachable = Boolean(result?.ok || body?.code === 'PGRST202');
+    workspaceStatus = result?.ok
+      ? await checkWorkspaceStorage()
+      : body?.code === 'PGRST202'
+      ? 'migration_required'
+      : 'unavailable';
   }
 
-  const authReady = clerkEnabled && clerkSecretConfigured;
-  const healthy = authReady && databaseReachable && workspaceStatus === 'ready';
+  const healthy = authReachable && databaseReachable && workspaceStatus === 'ready';
 
   return NextResponse.json(
     {
       status: healthy ? 'ok' : 'degraded',
       timestamp: new Date().toISOString(),
       services: {
-        auth: authReady ? 'clerk' : clerkEnabled ? 'clerk_secret_missing' : 'unconfigured',
-        oauthProviders: clerkEnabled ? 'clerk_managed_google_and_github' : 'unconfigured',
+        auth: supabaseConfig ? (authReachable ? 'supabase' : 'unreachable') : 'unconfigured',
         supabase: supabaseConfig ? (databaseReachable ? 'up' : 'unreachable') : 'unconfigured',
         workspace: workspaceStatus,
         ai: aiConfigured() ? 'configured' : 'unconfigured',
