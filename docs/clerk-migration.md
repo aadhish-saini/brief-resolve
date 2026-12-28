@@ -63,6 +63,8 @@ BriefResolve uses **Clerk** as its sole authentication and identity provider (em
 2. In the Supabase project used by the same deployment, open **Authentication → Third-Party Auth**, add **Clerk**, and enter the issuer domain as shown in the Clerk integration setup. For a proxied deployment, use the actual session issuer rather than inferring it from the Google callback URL. Confirm the issuer's public `/.well-known/jwks.json` endpoint responds over HTTPS so Supabase can retrieve the signing keys.
 3. Sign out and sign in again to refresh the Clerk session. Disable unused Supabase Auth providers once all legacy users have migrated.
 
+If Clerk session tokens use an issuer such as `https://your-app.vercel.app/__clerk`, use **Add provider → Custom OIDC** in Supabase and paste the full HTTPS issuer, including the path. Supabase's Clerk form requires a Clerk-domain hostname. Custom OIDC uses the same issuer configuration and retrieves the signing keys from the issuer's `/.well-known/openid-configuration` metadata. Keep Clerk's Supabase integration active so sessions still carry `role: authenticated`. See [Supabase's Custom OIDC setup guide](https://supabase.com/docs/guides/auth/third-party/custom-oidc).
+
 ### B. SQL Migrations Order (`backend/supabase/migrations/`)
 Run only any unapplied migrations in the **Supabase SQL Editor**:
 1. `20261223_realtime_profiles_portfolio.sql`
