@@ -72,9 +72,10 @@ Run only any unapplied migrations in the **Supabase SQL Editor**:
 5. `20261226_realtime_project_invitations.sql`
 6. `20261227_clerk_identity.sql` *(Required — creates `briefresolve_auth.clerk_identities`, `briefresolve_actor_id()`, updates RLS & Realtime functions)*
 7. `20261228_brief_workflow.sql`
-8. `20261229_clerk_only_auth_hardening.sql` *(Optional post-cutover — restricts `briefresolve_actor_id()` strictly to Clerk JWTs once all legacy users are linked)*
+8. `20261228_clerk_account_link.sql` *(Required for linking existing accounts and looking up their workspace during account deletion)*
+9. `20261229_clerk_only_auth_hardening.sql` *(Optional post-cutover — restricts `briefresolve_actor_id()` strictly to Clerk JWTs once all legacy users are linked)*
 
-If you applied `20261227_clerk_identity.sql` before the Clerk-only release, reapply its current version before testing legacy account linking or deletion. The updated file adds the server-only account lookup and linking functions.
+If you already applied the Clerk identity and brief workflow migrations, apply `20261228_clerk_account_link.sql` to install the corrected server-only account lookup and linking functions.
 
 ---
 
