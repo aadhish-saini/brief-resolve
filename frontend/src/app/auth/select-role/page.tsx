@@ -173,6 +173,19 @@ const workspaceMessages = {
     'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.',
 };
 
+const diagnosticMessages: Partial<Record<AuthDiagnosticCode, string>> = {
+  AUTH_ROLE_CLAIM_MISSING:
+    'Enable the Supabase integration in the production Clerk instance. Sign out and sign in again so Clerk issues a session with the database access role.',
+  AUTH_JWT_REJECTED:
+    'Supabase rejected the Clerk session. In Supabase Third-Party Auth, check that the Clerk domain matches the production Clerk Frontend API domain.',
+  AUTH_ACTOR_NULL_LINKED:
+    'This account has a saved workspace profile. Ask the project administrator to apply the Clerk identity resilience migration so Supabase can resolve it.',
+  AUTH_RLS_DENIED:
+    'Supabase denied access to the workspace. Ask the project administrator to verify the authenticated grants and Clerk identity migrations.',
+  AUTH_TOKEN_MISSING: 'Sign out and sign in again to start a fresh Clerk session.',
+  AUTH_TOKEN_EXPIRED: 'Sign out and sign in again to refresh your Clerk session.',
+};
+
 function SetupUnavailable({
   reason = 'connection',
   diagnosticCode,
@@ -184,7 +197,9 @@ function SetupUnavailable({
     <main className="grid min-h-screen place-items-center bg-[#F6F9FC] px-4 py-10">
       <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
         <h1 className="text-2xl font-semibold text-[#172B4D]">{workspaceTitles[reason]}</h1>
-        <p className="mt-3 text-slate-600">{workspaceMessages[reason]}</p>
+        <p className="mt-3 text-slate-600">
+          {(diagnosticCode && diagnosticMessages[diagnosticCode]) || workspaceMessages[reason]}
+        </p>
         {diagnosticCode && (
           <p className="mt-2 font-mono text-xs text-slate-400">Reference: {diagnosticCode}</p>
         )}

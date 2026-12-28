@@ -6,7 +6,11 @@ import { logServerEvent } from '@/lib/security/errors';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { getRoleHomePath, isValidRole, type UserRole } from '@/lib/supabase/roles';
-import { normalizeClerkIssuer } from './identity';
+import {
+  createClerkScopedSupabaseClient,
+  normalizeClerkIssuer,
+  readWorkspaceIdentity,
+} from './identity';
 
 function getVerifiedEmail(user: NonNullable<Awaited<ReturnType<typeof currentUser>>>) {
   if (user.primaryEmailAddress?.verification?.status === 'verified') {
@@ -14,6 +18,33 @@ function getVerifiedEmail(user: NonNullable<Awaited<ReturnType<typeof currentUse
   }
   return (
     user.emailAddresses?.find((address) => address.verification?.status === 'verified') ?? null
+  );
+}
+
+async function checkWorkspaceAccess() {
+  const supabase = await createClerkScopedSupabaseClient();
+  if (!supabase) {
+    return NextResponse.json(
+      { ok: false, error: 'Could not open your workspace session. Please sign in again.' },
+      { status: 503 }
+    );
+  }
+
+  const identity = await readWorkspaceIdentity(supabase);
+  if (identity.signedIn && !identity.unavailable) return null;
+
+  const status = identity.setupIssue === 'migration_required' ? 'setup'
+    : identity.setupIssue === 'jwt_rejected' ? 'auth_sync' : 'connection';
+  const query = new URLSearchParams({ status });
+  if (identity.diagnosticCode) query.set('code', identity.diagnosticCode);
+  return NextResponse.json(
+    {
+      ok: false,
+      error: 'Could not verify your Clerk session with the workspace database.',
+      redirectPath: `/auth/select-role?${query}`,
+      diagnosticCode: identity.diagnosticCode,
+    },
+    { status: 503 }
   );
 }
 
@@ -42,6 +73,9 @@ export async function assignClerkRole(role: UserRole) {
       { status: 503 }
     );
   }
+  const workspaceError = await checkWorkspaceAccess();
+  if (workspaceError) return workspaceError;
+
   const issuer = normalizeClerkIssuer(rawIssuer);
   const { data, error } = await createSupabaseAdminClient()
     .rpc('briefresolve_bind_clerk_profile', {
@@ -114,6 +148,9 @@ export async function linkClerkToExistingSupabaseAccount(existingPassword: strin
       { status: 503 }
     );
   }
+
+  const workspaceError = await checkWorkspaceAccess();
+  if (workspaceError) return workspaceError;
 
   // Ephemeral, non-persisted client strictly for proving legacy password ownership
   const verifier = createClient(config.url, config.publishableKey, {

@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { getRoleHomePath, isValidRole, resolveAuthoritativeRole } from '../src/lib/supabase/roles.ts';
+import { getWorkspaceTokenIssue, inspectClerkTokenSafely } from '../src/lib/auth/workspace-token.ts';
+
+test('workspace token diagnostics distinguish missing roles, expired sessions, and malformed tokens', () => {
+  const claims = {
+    iss: 'https://clerk.example.test',
+    sub: 'user_TestAccount',
+    exp: Math.floor(Date.now() / 1000) + 60,
+  };
+  const fixture = payload => `header.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.fixture`;
+  const diagnose = (token) => getWorkspaceTokenIssue(inspectClerkTokenSafely(token));
+
+  assert.equal(diagnose(null), 'AUTH_TOKEN_MISSING');
+  assert.equal(diagnose('not-a-jwt'), 'AUTH_JWT_REJECTED');
+  assert.equal(diagnose(fixture(claims)), 'AUTH_ROLE_CLAIM_MISSING');
+  assert.equal(diagnose(fixture({ ...claims, role: 'anon' })), 'AUTH_ROLE_CLAIM_MISSING');
+  assert.equal(diagnose(fixture({ ...claims, role: 'authenticated', exp: 1 })), 'AUTH_TOKEN_EXPIRED');
+  assert.equal(diagnose(fixture({ ...claims, role: 'authenticated' })), null);
+});
 
 test('role helpers resolve valid Client and Developer dashboards cleanly', () => {
   assert.equal(isValidRole('client'), true);

@@ -156,6 +156,10 @@ export async function GET(request: NextRequest) {
       return redirectAndClear(linkUrl);
     }
 
+    if (payload.redirectPath?.startsWith('/auth/select-role?status=')) {
+      return redirectAndClear(new URL(payload.redirectPath, origin));
+    }
+
     logServerEvent('warn', 'CLERK_COMPLETE_AUTO_ASSIGN_FAILED', {
       status: res.status,
       error: payload.error,

@@ -74,6 +74,7 @@ Run only any unapplied migrations in the **Supabase SQL Editor**:
 7. `20261228_brief_workflow.sql`
 8. `20261228_clerk_account_link.sql` *(Required for linking existing accounts and looking up their workspace during account deletion)*
 9. `20261229_clerk_only_auth_hardening.sql` *(Optional post-cutover — restricts `briefresolve_actor_id()` strictly to Clerk JWTs once all legacy users are linked)*
+10. `20261230_clerk_identity_resilience.sql` *(Current issuer normalization and authenticated workspace grants)*
 
 If you already applied the Clerk identity and brief workflow migrations, apply `20261228_clerk_account_link.sql` to install the corrected server-only account lookup and linking functions.
 
@@ -113,6 +114,18 @@ BriefResolve **never** auto-links accounts by email alone (to prevent account ta
 ---
 
 ## 8. Post-Deployment Verification Checklist
+
+### Troubleshoot the signed-in workspace
+
+The public health endpoint checks the database and server key. Sign in and open `/api/auth/session` on the same deployment to check the Clerk-to-Supabase connection. A linked account should report `authenticated: true`, `workspaceReady: true`, and the saved role. The recovery screen shows a reference code when this check fails.
+
+| Reference | Check |
+| --- | --- |
+| `AUTH_ROLE_CLAIM_MISSING` | Enable the native Supabase integration in the production Clerk instance. Sign out and sign in again to get a session with `role: authenticated`. |
+| `AUTH_JWT_REJECTED` | In Supabase **Authentication → Third-Party Auth**, verify the Clerk entry uses the **Frontend API domain from the production Clerk instance**. The current live app uses `clerk.frontend-kappa-beryl-61.vercel.app`. |
+| `AUTH_RPC_MISSING` or `AUTH_ACTOR_NULL_LINKED` | Apply the pending identity migrations, including `20261230_clerk_identity_resilience.sql` for issuer normalization. |
+| `AUTH_RLS_DENIED` | Verify the workspace grants in `20261230_clerk_identity_resilience.sql`. |
+| `AUTH_TOKEN_MISSING` or `AUTH_TOKEN_EXPIRED` | Sign out and sign in again, then retry. |
 
 1. `GET /api/health` returns `200 OK` with `"auth": "clerk"`, `"supabase": "up"`, and `"workspace": "ready"`.
 2. Sign up with a brand-new email + 6-digit verification code → role binds in `public.profiles` → lands on `/client/dashboard` or `/developer/dashboard`.
