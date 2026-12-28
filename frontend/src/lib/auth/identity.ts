@@ -50,89 +50,168 @@ export function sanitizeDiagnosticCode(value: string | undefined): AuthDiagnosti
 interface SafeTokenDiagnostics {
   tokenPresent: boolean;
   parseable: boolean;
+  alg: string;
+  hasKid: boolean;
+  kidPrefix: string;
   hasRoleClaim: boolean;
   roleClaimIsAuthenticated: boolean;
   roleClaimValue: string;
   isExpired: boolean;
+  iatSkewSec: number | null;
+  audPresent: boolean;
   issuerHost: string;
+  expectedClerkHost: string;
+  issuerMatchesPublishableKey: boolean | null;
   issuerHasTrailingSlash: boolean;
   hasValidSubPrefix: boolean;
+  publicSupabaseHost: string;
+  supabaseUrlHostsMatch: boolean | null;
+}
+
+function getExpectedClerkHost(): string {
+  const pk = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() || '';
+  const raw = pk.replace(/^pk_(?:test|live)_/, '');
+  if (!raw) return '';
+  try {
+    const decoded = Buffer.from(raw, 'base64').toString('utf8').replace(/\$$/, '');
+    return /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(decoded) ? decoded.toLowerCase() : '';
+  } catch {
+    return '';
+  }
+}
+
+function getHostSafely(rawUrl: string | undefined): string {
+  if (!rawUrl?.trim()) return '';
+  try {
+    return new URL(rawUrl.trim()).host.toLowerCase();
+  } catch {
+    return 'invalid_url';
+  }
+}
+
+function sanitizePostgrestText(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, '[JWT]')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL]')
+    .slice(0, 180);
 }
 
 /**
- * Extracts ONLY non-sensitive structural flags from a Clerk session JWT payload
+ * Extracts ONLY non-sensitive structural flags from a Clerk session JWT header & payload
  * for diagnostic logging. Never logs the raw JWT, signature, subject ID, or email.
  */
 function inspectClerkTokenSafely(token: string | null | undefined): SafeTokenDiagnostics {
+  const expectedClerkHost = getExpectedClerkHost();
+  const publicSupabaseHost = getHostSafely(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const serverSupabaseHost = getHostSafely(process.env.SUPABASE_URL);
+  const supabaseUrlHostsMatch =
+    publicSupabaseHost && serverSupabaseHost ? publicSupabaseHost === serverSupabaseHost : null;
+
+  const base = {
+    expectedClerkHost,
+    publicSupabaseHost,
+    supabaseUrlHostsMatch,
+  };
+
   if (!token) {
     return {
       tokenPresent: false,
       parseable: false,
+      alg: '',
+      hasKid: false,
+      kidPrefix: '',
       hasRoleClaim: false,
       roleClaimIsAuthenticated: false,
       roleClaimValue: 'missing_token',
       isExpired: false,
+      iatSkewSec: null,
+      audPresent: false,
       issuerHost: '',
+      issuerMatchesPublishableKey: null,
       issuerHasTrailingSlash: false,
       hasValidSubPrefix: false,
+      ...base,
     };
   }
 
   const parts = token.split('.');
-  if (parts.length !== 3 || !parts[1]) {
+  if (parts.length !== 3 || !parts[0] || !parts[1]) {
     return {
       tokenPresent: true,
       parseable: false,
+      alg: '',
+      hasKid: false,
+      kidPrefix: '',
       hasRoleClaim: false,
       roleClaimIsAuthenticated: false,
       roleClaimValue: 'unparseable',
       isExpired: false,
+      iatSkewSec: null,
+      audPresent: false,
       issuerHost: '',
+      issuerMatchesPublishableKey: null,
       issuerHasTrailingSlash: false,
       hasValidSubPrefix: false,
+      ...base,
     };
   }
 
   try {
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as {
+      alg?: unknown;
+      kid?: unknown;
+    };
     const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
       role?: unknown;
       exp?: unknown;
+      iat?: unknown;
+      aud?: unknown;
       iss?: unknown;
       sub?: unknown;
     };
     const roleStr = typeof payload.role === 'string' ? payload.role : '';
     const issStr = typeof payload.iss === 'string' ? payload.iss.trim() : '';
-    let issuerHost = '';
-    if (issStr) {
-      try {
-        issuerHost = new URL(issStr).host;
-      } catch {
-        issuerHost = 'invalid_url';
-      }
-    }
+    const issuerHost = getHostSafely(issStr);
     const nowSec = Math.floor(Date.now() / 1000);
+    const kidStr = typeof header.kid === 'string' ? header.kid : '';
     return {
       tokenPresent: true,
       parseable: true,
+      alg: typeof header.alg === 'string' ? header.alg : '',
+      hasKid: kidStr.length > 0,
+      kidPrefix: kidStr.slice(0, 8),
       hasRoleClaim: roleStr.length > 0,
       roleClaimIsAuthenticated: roleStr === 'authenticated',
       roleClaimValue: roleStr ? (roleStr === 'authenticated' ? 'authenticated' : 'other') : 'absent',
       isExpired: typeof payload.exp === 'number' && payload.exp < nowSec,
+      iatSkewSec: typeof payload.iat === 'number' ? payload.iat - nowSec : null,
+      audPresent: payload.aud !== undefined && payload.aud !== null && payload.aud !== '',
       issuerHost,
+      issuerMatchesPublishableKey:
+        issuerHost && expectedClerkHost ? issuerHost === expectedClerkHost : null,
       issuerHasTrailingSlash: issStr.endsWith('/'),
       hasValidSubPrefix: typeof payload.sub === 'string' && /^user_[A-Za-z0-9_-]+$/.test(payload.sub),
+      ...base,
     };
   } catch {
     return {
       tokenPresent: true,
       parseable: false,
+      alg: '',
+      hasKid: false,
+      kidPrefix: '',
       hasRoleClaim: false,
       roleClaimIsAuthenticated: false,
       roleClaimValue: 'invalid_json',
       isExpired: false,
+      iatSkewSec: null,
+      audPresent: false,
       issuerHost: '',
+      issuerMatchesPublishableKey: null,
       issuerHasTrailingSlash: false,
       hasValidSubPrefix: false,
+      ...base,
     };
   }
 }
@@ -142,12 +221,16 @@ function pickDiagnosticCode(
   error: { code?: string; message?: string; status?: number } | null,
   tokenDiag: SafeTokenDiagnostics
 ): AuthDiagnosticCode {
+  const lowerMsg = (error?.message ?? '').toLowerCase();
   if (setupIssue === 'clerk_unconfigured') return 'AUTH_CLERK_UNCONFIGURED';
   if (setupIssue === 'migration_required') return 'AUTH_RPC_MISSING';
   if (setupIssue === 'account_unavailable') return 'AUTH_ACCOUNT_UNAVAILABLE';
   if (!tokenDiag.tokenPresent) return 'AUTH_TOKEN_MISSING';
   if (tokenDiag.isExpired) return 'AUTH_TOKEN_EXPIRED';
   if (tokenDiag.parseable && !tokenDiag.roleClaimIsAuthenticated) return 'AUTH_ROLE_CLAIM_MISSING';
+  if (tokenDiag.issuerMatchesPublishableKey === false || lowerMsg.includes('issuer')) {
+    return 'AUTH_ISSUER_MISMATCH';
+  }
   if (error?.code === '42501') return 'AUTH_RLS_DENIED';
   if (setupIssue === 'jwt_rejected') return 'AUTH_JWT_REJECTED';
   return 'AUTH_DB_CONNECTION';
@@ -520,9 +603,11 @@ export async function readWorkspaceIdentity(supabase: SupabaseClient): Promise<{
     );
     logServerEvent('error', 'WORKSPACE_IDENTITY_RPC_FAILED', {
       diagCode: diagnosticCode,
-      code: error.code,
-      status: (error as { status?: number }).status,
-      message: error.message,
+      rpcEndpoint: '/rest/v1/rpc/briefresolve_actor_id',
+      rpcCode: error.code,
+      rpcStatus: (error as { status?: number }).status,
+      pgErrorReason: sanitizePostgrestText(error.message),
+      pgHint: sanitizePostgrestText((error as { hint?: string }).hint),
       setupIssue,
       ...tokenDiag,
     });

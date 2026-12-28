@@ -22,19 +22,24 @@ const isProtectedPage = createRouteMatcher([
  * - Public API routes (`/api/health`, `/api/v1/briefs/*` API-key auth, `/api/auth/oauth-intent`)
  *   remain reachable and handle their own authorization.
  */
-const clerkOnlyMiddleware = clerkMiddleware(async (auth, request) => {
-  if (isProtectedPage(request)) {
-    const session = await auth();
-    if (!session.userId) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = '/';
-      loginUrl.searchParams.set('auth', 'login');
-      loginUrl.searchParams.set('auth_error', 'Please sign in to access your workspace.');
-      return NextResponse.redirect(loginUrl);
+const clerkOnlyMiddleware = clerkMiddleware(
+  async (auth, request) => {
+    if (isProtectedPage(request)) {
+      const session = await auth();
+      if (!session.userId) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = '/';
+        loginUrl.searchParams.set('auth', 'login');
+        loginUrl.searchParams.set('auth_error', 'Please sign in to access your workspace.');
+        return NextResponse.redirect(loginUrl);
+      }
     }
+    return NextResponse.next();
+  },
+  {
+    frontendApiProxy: { enabled: true },
   }
-  return NextResponse.next();
-});
+);
 
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
   if (!isClerkConfigured()) {
@@ -58,5 +63,6 @@ export default function middleware(request: NextRequest, event: NextFetchEvent) 
 export const config = {
   matcher: [
     '/((?!_next/static|_next/image|favicon.ico|icons/|images/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/__clerk/:path*',
   ],
 };
