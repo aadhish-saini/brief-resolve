@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, HelpCircle } from 'lucide-react';
+import { SupportLinks } from '@/components/layout/SupportLinks';
+import { ChevronDown, HelpCircle } from 'lucide-react';
 
 const FAQS = [
   {
@@ -24,19 +25,6 @@ const FAQS = [
 
 export default function ClientHelpPage() {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
-  const [subject, setSubject] = useState('');
-  const [category, setCategory] = useState('Project Packets');
-  const [description, setDescription] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!subject.trim() || !description.trim()) return;
-    setSubmitted(true);
-    setSubject('');
-    setDescription('');
-  }
-
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-[16px] overflow-hidden">
       <div className="shrink-0">
@@ -45,7 +33,7 @@ export default function ClientHelpPage() {
           Help &amp; Support
         </h1>
         <p className="mt-1 text-[14.5px] text-[#4b5a66]">
-          Guides, answers, and direct support for using BriefResolve.
+          Guides and answers for using the client workspace.
         </p>
       </div>
 
@@ -85,6 +73,7 @@ export default function ClientHelpPage() {
               <div key={item.q}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenIdx(isOpen ? null : idx)}
                   className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left text-[14px] font-semibold text-[#171d22] hover:bg-[#0a73ff]/5 transition-colors cursor-pointer"
                 >
@@ -106,51 +95,7 @@ export default function ClientHelpPage() {
         </div>
       </section>
 
-      <form onSubmit={handleSubmit} className="br-dash-panel p-6 flex flex-col gap-4">
-        <h2 className="text-[16px] font-semibold text-[#171d22]">Submit a Support Request</h2>
-        {submitted && (
-          <div className="rounded-[10px] border border-[#2fbf55]/50 bg-[#e6f9ed] px-4 py-2.5 text-[13px] text-[#15803d] inline-flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#2fbf55]" />
-            Support request recorded in demo mode. Live ticketing will connect via backend/.
-          </div>
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <input
-            type="text"
-            required
-            placeholder="Subject"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="h-10 br-dash-input px-3.5 text-[13.5px]"
-          />
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="h-10 br-dash-input px-3 text-[13.5px]"
-          >
-            <option>Project Packets</option>
-            <option>AI Clarification</option>
-            <option>Developers &amp; Messages</option>
-            <option>Account &amp; Billing</option>
-          </select>
-        </div>
-        <textarea
-          rows={4}
-          required
-          placeholder="Describe your question or issue..."
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="br-dash-input px-3.5 py-2.5 text-[13.5px]"
-        />
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className="h-10 px-5 br-dash-primary-btn text-[13.5px] font-medium cursor-pointer"
-          >
-            Submit Request
-          </button>
-        </div>
-      </form>
+      <SupportLinks />
       <div className="br-dash-panel p-5 mt-2 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-[14px] font-semibold text-[#171d22]">API, Scope Tracker &amp; Kickoff Review</h3>

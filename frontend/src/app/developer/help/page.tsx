@@ -1,15 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
+import { SupportLinks } from '@/components/layout/SupportLinks';
 import {
   BookOpen,
-  CheckCircle2,
   ChevronDown,
   FileText,
-  HelpCircle,
   Inbox,
   MessageSquare,
-  Send,
 } from 'lucide-react';
 
 const FAQS = [
@@ -27,24 +25,12 @@ const FAQS = [
   },
   {
     q: 'Why do some files say "Storage URL pending"?',
-    a: 'Files in preview workspace mode track metadata only. Once Supabase Storage buckets are connected, verified downloads will link directly to stored assets.',
+    a: 'A file needs a storage location before it can be downloaded. Ask the project owner to upload it again if the link is missing.',
   },
 ];
 
 export default function DeveloperHelpPage() {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!subject.trim() || !message.trim()) return;
-    setSubmitted(true);
-    setSubject('');
-    setMessage('');
-  }
-
   return (
     <div className="h-full min-h-0 flex flex-col gap-3 xl:gap-4 overflow-hidden">
       <div className="shrink-0 w-full max-w-[1120px] mx-auto px-0.5">
@@ -104,6 +90,7 @@ export default function DeveloperHelpPage() {
                     <div key={item.q} className="py-2.5">
                       <button
                         type="button"
+                        aria-expanded={isOpen}
                         onClick={() => setOpenIdx(isOpen ? null : idx)}
                         className="w-full flex items-center justify-between gap-3 text-left text-[13.5px] font-semibold text-[#101828] cursor-pointer py-1"
                       >
@@ -125,77 +112,7 @@ export default function DeveloperHelpPage() {
               </div>
             </section>
 
-            {/* Support Form */}
-            <section className="lg:col-span-5 dev-box p-4 sm:p-5 flex flex-col gap-3">
-              <div className="flex items-center gap-2 pb-2.5 border-b border-[#dbe8f6]">
-                <HelpCircle className="w-4 h-4 text-[#2f6bff]" />
-                <h2 className="text-[16px] font-bold text-[#101828]">Contact Support</h2>
-              </div>
-
-              {submitted ? (
-                <div className="rounded-[12px] border border-[#22C55E]/40 bg-[#e6f9ed] p-4 text-[13px] text-[#15803d] space-y-2">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
-                    Preview inquiry recorded
-                  </div>
-                  <p>
-                    Support backend ticketing is not connected yet, so this form records locally in
-                    preview mode.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setSubmitted(false)}
-                    className="dev-btn dev-soft h-[32px] px-3 text-[12px] font-medium mt-1"
-                  >
-                    Send Another Note
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-3 text-[13px]">
-                  <div>
-                    <label
-                      htmlFor="dev-support-subject"
-                      className="block font-medium text-[#101828] mb-1"
-                    >
-                      Subject
-                    </label>
-                    <input
-                      id="dev-support-subject"
-                      type="text"
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      placeholder="e.g. Question about project briefs"
-                      className="w-full dev-input !h-[38px]"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="dev-support-msg"
-                      className="block font-medium text-[#101828] mb-1"
-                    >
-                      Message
-                    </label>
-                    <textarea
-                      id="dev-support-msg"
-                      rows={4}
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      placeholder="Describe what you need help with..."
-                      className="w-full dev-input !h-auto py-2.5 px-3 resize-y"
-                      required
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="w-full dev-btn dev-blue h-[38px] text-[13px] font-medium inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Send className="w-4 h-4" />
-                    Submit Support Request
-                  </button>
-                </form>
-              )}
-            </section>
+            <div className="min-w-0 lg:col-span-5"><SupportLinks /></div>
             <section className="dev-box p-4 sm:p-5">
               <h2 className="text-[15px] font-semibold text-[#101828]">Kickoff Review Before Starting Work</h2>
               <p className="mt-1.5 text-[13px] text-[#4b5a66] leading-relaxed">
