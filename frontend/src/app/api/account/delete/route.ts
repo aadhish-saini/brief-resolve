@@ -58,7 +58,7 @@ export async function DELETE(request: NextRequest) {
       {
         ok: false,
         error:
-          'Account deletion requires a valid server-side SUPABASE_SECRET_KEY in frontend/.env.local. No data was deleted.',
+          'Account deletion is unavailable until the workspace administrator configures database access.',
       },
       { status: 503 }
     );
@@ -78,12 +78,18 @@ export async function DELETE(request: NextRequest) {
 
   try {
     const admin = createSupabaseAdminClient();
-    const { data: link } = await admin
+    const { data: link, error: linkError } = await admin
       .rpc('briefresolve_get_clerk_link', {
         p_issuer: issuer,
         p_subject: session.userId,
       })
       .maybeSingle<{ profile_id: string; supabase_user_id: string | null }>();
+    if (linkError) {
+      return NextResponse.json(
+        { ok: false, error: 'Workspace account details could not be verified. Try again later.' },
+        { status: 503 }
+      );
+    }
 
     // Delete Supabase workspace profile first (cascades dependent rows) so transient
     // DB failures stay idempotent while the Clerk session still exists.

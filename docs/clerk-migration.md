@@ -40,6 +40,7 @@ BriefResolve uses **Clerk** as its sole authentication and identity provider (em
    - Add your local and production origins under Authorized JavaScript Origins if requested.
 4. Paste your Google OAuth **Client ID** and **Client Secret** back into Clerk's Google connection settings (never into `frontend/.env.local` or frontend code).
 5. Enable the Google connection in Clerk.
+6. Keep URLs out of the Scopes field. For `400 invalid_scope` with `http://localhost:3000`, remove that value from the Google connection's additional scopes. Keep local URLs under Authorized JavaScript Origins in Google Cloud when needed.
 
 ---
 
@@ -73,6 +74,8 @@ Run only any unapplied migrations in the **Supabase SQL Editor**:
 7. `20261228_brief_workflow.sql`
 8. `20261229_clerk_only_auth_hardening.sql` *(Optional post-cutover — restricts `briefresolve_actor_id()` strictly to Clerk JWTs once all legacy users are linked)*
 
+If you applied `20261227_clerk_identity.sql` before the Clerk-only release, reapply its current version before testing legacy account linking or deletion. The updated file adds the server-only account lookup and linking functions.
+
 ---
 
 ## 6. Environment Variables
@@ -93,6 +96,8 @@ Run only any unapplied migrations in the **Supabase SQL Editor**:
 | `NEXT_PUBLIC_HCAPTCHA_SITE_KEY` | **REMOVE (optional)** | Public | Superseded by Clerk Bot Protection |
 
 > **Security reminder:** Rotate any previously exposed `SUPABASE_SECRET_KEY`, `CLERK_SECRET_KEY`, and `GEMINI_API_KEY` before deploying to production.
+
+The server also accepts `SUPABASE_SERVICE_ROLE_KEY` when `SUPABASE_SECRET_KEY` is unset. A health result of `server_key_required` means the deployment has no usable server credential configured. `server_key_invalid` means Supabase rejected the configured credential. Set the key from the same Supabase project as the public URL, then redeploy Vercel Production.
 
 ---
 

@@ -10,10 +10,13 @@ const MAX_AGE_SECONDS = 600; // 10 minutes — enough to complete Google OAuth r
  * Stores the user's selected role (`client` | `developer`) and intent (`login` | `signup`)
  * in short-lived HttpOnly cookies right before redirecting to Google/GitHub OAuth.
  *
- * This survives OAuth query-string stripping and prevents URL tampering while keeping
- * the Supabase `redirectTo` callback URL clean and exact.
+ * The role survives the Clerk redirect without placing account choices in provider URLs.
  */
 export async function POST(request: NextRequest) {
+  const origin = request.headers.get('origin');
+  if (request.headers.get('sec-fetch-site') === 'cross-site' || (origin && origin !== request.nextUrl.origin)) {
+    return NextResponse.json({ ok: false, error: 'Start sign-in from BriefResolve.' }, { status: 403 });
+  }
   const limited = await enforceRateLimit(request, RATE_LIMIT_RULES.auth);
   if (limited) return limited;
 

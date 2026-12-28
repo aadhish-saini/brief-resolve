@@ -60,8 +60,10 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
     throw new Error('getSupabaseAdminConfig() can only be called on the server.');
   }
 
-  const url = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL)?.trim();
-  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  const serverUrl = process.env.SUPABASE_URL?.trim();
+  const url = isPlaceholder(serverUrl) ? process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() : serverUrl;
+  const configuredSecret = process.env.SUPABASE_SECRET_KEY?.trim();
+  const secretKey = isPlaceholder(configuredSecret) ? process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() : configuredSecret;
   const jwksUrl = (
     process.env.SUPABASE_JWKS_URL ??
     (url ? `${url.replace(/\/+$/, '')}/auth/v1/.well-known/jwks.json` : '')
@@ -75,14 +77,13 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
 
   if (isPlaceholder(secretKey)) {
     throw new Error(
-      'Missing or placeholder SUPABASE_SECRET_KEY in server environment. Configure a newly rotated Secret Key in frontend/.env.local.'
+      'Set SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY in the server environment.'
     );
   }
 
-  // Safety guard: reject publishable keys pasted into the server-only secret slot
-  if (secretKey!.startsWith('sb_publishable_')) {
+  if (!secretKey?.startsWith('sb_secret_') && !isLegacyServiceRoleKey(secretKey)) {
     throw new Error(
-      'SUPABASE_SECRET_KEY must be a server-only Secret Key (sb_secret_... or service_role JWT), not a publishable key.'
+      'The Supabase server credential must be a Secret Key or a legacy service_role key.'
     );
   }
 
@@ -91,6 +92,16 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
     secretKey: secretKey!,
     jwksUrl,
   };
+}
+
+function isLegacyServiceRoleKey(value: string | undefined): boolean {
+  const parts = value?.split('.') ?? [];
+  if (parts.length !== 3 || parts.some(part => !part)) return false;
+  try {
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).role === 'service_role';
+  } catch {
+    return false;
+  }
 }
 
 export function isSupabaseAdminConfigured(): boolean {

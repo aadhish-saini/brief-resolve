@@ -862,6 +862,7 @@ export function AuthenticationModal({
                     )}
                   </div>
 
+                  <div id="clerk-captcha" />
                   {signupVerifyPending && (
                     <div>
                       <label

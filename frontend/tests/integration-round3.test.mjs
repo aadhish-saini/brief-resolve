@@ -83,10 +83,12 @@ test('isSupabaseAdminConfigured() rejects missing, placeholder, and publishable 
   const prevUrl = process.env.SUPABASE_URL;
   const prevPubUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const prevSecret = process.env.SUPABASE_SECRET_KEY;
+  const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const prevPubKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   try {
     process.env.SUPABASE_URL = 'https://example-project.supabase.co';
     delete process.env.SUPABASE_SECRET_KEY;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     assert.equal(isSupabaseAdminConfigured(), false);
 
     process.env.SUPABASE_SECRET_KEY = 'YOUR_NEW_ROTATED_SECRET_KEY';
@@ -98,6 +100,13 @@ test('isSupabaseAdminConfigured() rejects missing, placeholder, and publishable 
     process.env.SUPABASE_SECRET_KEY = 'sb_secret_unit_test_value_12345';
     assert.equal(isSupabaseAdminConfigured(), true);
 
+    const legacyKey = role => `header.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.fixture`;
+    process.env.SUPABASE_SECRET_KEY = legacyKey('anon');
+    assert.equal(isSupabaseAdminConfigured(), false);
+    delete process.env.SUPABASE_SECRET_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = legacyKey('service_role');
+    assert.equal(isSupabaseAdminConfigured(), true);
+
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example-project.supabase.co';
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_secret_wrong_slot';
     assert.equal(getSupabasePublicConfig(), null);
@@ -105,6 +114,7 @@ test('isSupabaseAdminConfigured() rejects missing, placeholder, and publishable 
     if (prevUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevUrl;
     if (prevPubUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL; else process.env.NEXT_PUBLIC_SUPABASE_URL = prevPubUrl;
     if (prevSecret === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevSecret;
+    if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
     if (prevPubKey === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY; else process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevPubKey;
   }
 });

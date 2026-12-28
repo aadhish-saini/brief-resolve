@@ -5,6 +5,10 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/env';
 import { getRoleHomePath, resolveAuthoritativeRole } from '@/lib/supabase/roles';
 
+function sessionResponse(body: object, status = 200) {
+  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
 /**
  * Server-side Clerk session inspection endpoint.
  * Never exposes secret keys.
@@ -13,7 +17,7 @@ export async function GET() {
   if (!isClerkConfigured() || !isSupabaseConfigured()) {
     const clerkUserId = await getActiveClerkUserId();
     const signedIn = Boolean(clerkUserId);
-    return NextResponse.json(
+    return sessionResponse(
       {
         configured: false,
         authenticated: signedIn,
@@ -23,7 +27,6 @@ export async function GET() {
         roleSource: 'unset',
         redirectPath: signedIn ? '/auth/select-role' : null,
       },
-      { status: 200 }
     );
   }
 
@@ -31,18 +34,18 @@ export async function GET() {
     const supabase = await createSupabaseServerClient();
     const { user, provider, signedIn, unavailable } = await readWorkspaceIdentity(supabase);
     if (unavailable) {
-      return NextResponse.json(
+      return sessionResponse(
         {
           configured: true,
           authenticated: signedIn,
           provider,
           error: 'Workspace identity is temporarily unavailable.',
         },
-        { status: 503 }
+        503
       );
     }
     if (!user) {
-      return NextResponse.json(
+      return sessionResponse(
         {
           configured: true,
           authenticated: signedIn,
@@ -52,7 +55,6 @@ export async function GET() {
           roleSource: 'unset',
           redirectPath: signedIn ? '/auth/select-role' : null,
         },
-        { status: 200 }
       );
     }
 
@@ -69,7 +71,7 @@ export async function GET() {
       profileRowFound: Boolean(profile) && !profileError,
     });
 
-    return NextResponse.json(
+    return sessionResponse(
       {
         configured: true,
         authenticated: true,
@@ -85,16 +87,15 @@ export async function GET() {
         profileTableReady: !profileError,
         redirectPath: resolved.role ? getRoleHomePath(resolved.role) : null,
       },
-      { status: 200 }
     );
   } catch {
-    return NextResponse.json(
+    return sessionResponse(
       {
         configured: true,
         authenticated: false,
         error: 'Unable to validate session.',
       },
-      { status: 500 }
+      500
     );
   }
 }

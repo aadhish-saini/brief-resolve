@@ -1,7 +1,23 @@
 import { NextResponse } from 'next/server';
 import { aiConfigured } from '@/lib/analysis.mjs';
 import { isClerkConfigured } from '@/lib/auth/provider';
+import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabasePublicConfig, isSupabaseAdminConfigured } from '@/lib/supabase/env';
+
+async function checkWorkspaceStorage() {
+  if (!isSupabaseAdminConfigured()) return 'server_key_required';
+  try {
+    const { error, status } = await createSupabaseAdminClient()
+      .from('brief_api_keys')
+      .select('id', { head: true })
+      .limit(0)
+      .abortSignal(AbortSignal.timeout(2500));
+    if (!error) return 'ready';
+    return status === 401 || status === 403 ? 'server_key_invalid' : 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
 
 /**
  * GET /api/health
@@ -29,12 +45,8 @@ export async function GET() {
       const body = result.status === 404 ? await result.json().catch(() => null) : null;
       databaseReachable = Boolean(result.ok || body?.code === 'PGRST202');
       workspaceStatus = result.ok
-        ? isSupabaseAdminConfigured()
-          ? 'ready'
-          : 'server_key_required'
-        : body?.code === 'PGRST202'
-        ? 'migration_required'
-        : 'unavailable';
+        ? await checkWorkspaceStorage()
+        : body?.code === 'PGRST202' ? 'migration_required' : 'unavailable';
     } catch {
       databaseReachable = false;
       workspaceStatus = 'unavailable';

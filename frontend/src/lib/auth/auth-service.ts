@@ -49,7 +49,11 @@ async function resolveSessionRedirectPath(): Promise<{
     error?: string;
   };
   if (!res.ok) {
+    if (payload.authenticated) return { ok: true, redirectPath: '/auth/select-role' };
     return { ok: false, error: payload.error || 'Could not verify your workspace account.' };
+  }
+  if (!payload.authenticated) {
+    return { ok: false, error: 'Your sign-in session could not be verified. Please sign in again.' };
   }
   if (payload.role && payload.redirectPath) {
     return { ok: true, role: payload.role, redirectPath: payload.redirectPath };
@@ -191,11 +195,7 @@ export async function signInWithEmail(
     }
 
     if (attempt.status === 'needs_second_factor' || attempt.status === 'needs_client_trust') {
-      return {
-        ok: false,
-        error:
-          'Additional verification is required for this account. Open your Account Security settings or sign in with Google/GitHub.',
-      };
+      return { ok: true, redirectPath: '/login?verify=required' };
     }
 
     if (attempt.status === 'needs_new_password') {

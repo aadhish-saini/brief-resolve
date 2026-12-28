@@ -25,14 +25,14 @@ export default async function SelectRolePage({
   }
 
   if (!isSupabaseConfigured()) {
-    return <SetupUnavailable setupRequired />;
+    return <SetupUnavailable reason="setup" />;
   }
 
   const supabase = await createSupabaseServerClient();
   const { user, unavailable, setupIssue } = await readWorkspaceIdentity(supabase);
 
   if (unavailable) {
-    return <SetupUnavailable setupRequired={setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured'} />;
+    return <SetupUnavailable reason={setupIssue === 'migration_required' || setupIssue === 'clerk_unconfigured' ? 'setup' : 'connection'} />;
   }
 
   const { data: profile, error: profileError } = user
@@ -58,7 +58,7 @@ export default async function SelectRolePage({
   }
 
   if (!isSupabaseAdminConfigured()) {
-    return <SetupUnavailable setupRequired />;
+    return <SetupUnavailable reason="server-key" />;
   }
 
   const clerkEmail = (await currentUser())?.primaryEmailAddress?.emailAddress;
@@ -82,16 +82,18 @@ export default async function SelectRolePage({
   );
 }
 
-function SetupUnavailable({ setupRequired = false }: { setupRequired?: boolean }) {
+const workspaceMessages = {
+  'server-key': 'You’re signed in. Workspace setup needs the project administrator to configure the server’s database key.',
+  setup: 'You’re signed in. The team needs to finish configuring the project database before you can open a workspace.',
+  connection: 'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.',
+};
+
+function SetupUnavailable({ reason = 'connection' }: { reason?: keyof typeof workspaceMessages }) {
   return (
     <main className="grid min-h-screen place-items-center px-4 py-10">
       <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm sm:p-8">
-        <h1 className="text-2xl font-semibold">{setupRequired ? 'Workspace setup is incomplete' : 'Workspace temporarily unavailable'}</h1>
-        <p className="mt-3 text-slate-600">
-          {setupRequired
-            ? 'You’re signed in. The team needs to finish configuring the project database before you can open a workspace.'
-            : 'You’re signed in. BriefResolve could not load your workspace. Try opening it again in a moment.'}
-        </p>
+        <h1 className="text-2xl font-semibold">{reason === 'connection' ? 'Workspace temporarily unavailable' : 'Workspace setup is incomplete'}</h1>
+        <p className="mt-3 text-slate-600">{workspaceMessages[reason]}</p>
         <div className="mt-4 flex flex-wrap justify-center gap-x-5 text-sm font-semibold text-blue-800">
           <a href="/auth/select-role" className="inline-flex min-h-11 items-center hover:underline">Retry workspace</a>
           <Link href="/help" className="inline-flex min-h-11 items-center hover:underline">Get help</Link>
