@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getInitials, isSchemaMissingError, requireApiAuth } from '@/lib/supabase/api-auth';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
 /**
  * GET /api/developers/[developerId]
@@ -14,8 +15,8 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { developerId } = await context.params;
-  if (!developerId) {
-    return NextResponse.json({ ok: false, error: 'Developer ID is required.' }, { status: 400 });
+  if (!developerId || !uuidSchema.safeParse(developerId).success) {
+    return NextResponse.json({ ok: false, error: 'Valid developer ID is required.' }, { status: 400 });
   }
 
   try {

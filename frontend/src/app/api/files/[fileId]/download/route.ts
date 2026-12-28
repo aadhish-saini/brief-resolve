@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { STORAGE_BUCKET, requireApiAuth } from '@/lib/supabase/api-auth';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
 /**
  * GET /api/files/[fileId]/download
@@ -14,6 +15,9 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { fileId } = await context.params;
+  if (!uuidSchema.safeParse(fileId).success) {
+    return NextResponse.json({ ok: false, error: 'Invalid file ID.' }, { status: 400 });
+  }
   const { data: doc, error } = await auth.supabase
     .from('project_documents')
     .select('id, storage_path, file_name')

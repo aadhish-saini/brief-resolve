@@ -1,5 +1,6 @@
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { NextResponse, type NextRequest } from 'next/server';
+import { normalizeClerkIssuer } from '@/lib/auth/identity';
 import { isClerkConfigured } from '@/lib/auth/provider';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
@@ -65,13 +66,14 @@ export async function DELETE(request: NextRequest) {
   }
 
   const session = await auth();
-  const issuer = session.sessionClaims?.iss;
-  if (!session.userId || typeof issuer !== 'string') {
+  const rawIssuer = session.sessionClaims?.iss;
+  if (!session.userId || typeof rawIssuer !== 'string' || !rawIssuer.trim()) {
     return NextResponse.json(
       { ok: false, error: 'You must be signed in to delete your account.' },
       { status: 401 }
     );
   }
+  const issuer = normalizeClerkIssuer(rawIssuer);
 
   const limited = await enforceRateLimit(request, RATE_LIMIT_RULES.auth, session.userId);
   if (limited) return limited;

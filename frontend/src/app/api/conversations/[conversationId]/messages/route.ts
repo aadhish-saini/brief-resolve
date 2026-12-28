@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from 'next/server';
 import { createServerNotification, requireApiAuth } from '@/lib/supabase/api-auth';
+import { createSupabaseAdminClient, isSupabaseAdminConfigured } from '@/lib/supabase/admin';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { apiError } from '@/lib/security/errors';
 import {
@@ -91,6 +92,10 @@ export async function GET(
       .maybeSingle(),
     fetchMessages(MESSAGE_SELECT_V2),
   ]);
+
+  if (convRes.error) {
+    return NextResponse.json({ ok: false, error: convRes.error.message }, { status: 500 });
+  }
 
   const conv = convRes.data;
   if (!conv || (conv.client_id !== auth.user.id && conv.developer_id !== auth.user.id)) {
@@ -248,13 +253,16 @@ export async function POST(
 
     after(async () => {
       try {
+        // Use the admin client inside `after()` when configured so Clerk request context
+        // teardown after the response is sent cannot silently drop message notifications.
+        const reader = isSupabaseAdminConfigured() ? createSupabaseAdminClient() : supabaseClient;
         const [{ data: conv }, { data: senderProf }] = await Promise.all([
-          supabaseClient
+          reader
             .from('conversations')
             .select('project_id, client_id, developer_id')
             .eq('id', conversationId)
             .maybeSingle(),
-          supabaseClient
+          reader
             .from('profiles')
             .select('full_name')
             .eq('user_id', senderId)

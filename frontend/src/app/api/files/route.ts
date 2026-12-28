@@ -9,6 +9,7 @@ import {
 } from '@/lib/supabase/api-auth';
 import { enforceRateLimit, RATE_LIMIT_RULES } from '@/lib/security/rate-limit';
 import { sanitizeUploadFileName, verifyFileSignature } from '@/lib/security/file-validation';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 
 /**
  * GET /api/files — Lists authorized file metadata for the caller (RLS enforced).
@@ -122,6 +123,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (projectId && !uuidSchema.safeParse(projectId).success) {
+      return NextResponse.json({ ok: false, error: 'Invalid project ID.' }, { status: 400 });
+    }
+    if (conversationId && !uuidSchema.safeParse(conversationId).success) {
+      return NextResponse.json({ ok: false, error: 'Invalid conversation ID.' }, { status: 400 });
+    }
+
     // Authorize project/conversation target before uploading
     let notifyRecipientId: string | null = null;
     let projectTitle = 'your project';
@@ -191,6 +199,8 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (dbErr || !doc) {
+      // Remove orphaned storage object if metadata insert fails
+      await auth.supabase.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
       return NextResponse.json(
         { ok: false, error: dbErr?.message || 'Unable to save file metadata.' },
         { status: 500 }
