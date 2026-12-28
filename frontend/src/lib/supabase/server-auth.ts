@@ -87,7 +87,7 @@ export async function requireRole(
           : link.setupIssue === 'jwt_rejected'
           ? 'auth_sync'
           : 'connection';
-      redirect(`/auth/select-role?status=${status}`);
+      redirect(`/auth/select-role?status=${status}&code=${encodeURIComponent(link.diagnosticCode)}`);
     }
     redirect('/auth/select-role');
   }

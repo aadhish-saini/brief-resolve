@@ -105,9 +105,11 @@ export async function GET(request: NextRequest) {
   if (link.status === 'unavailable') {
     logServerEvent('error', 'CLERK_COMPLETE_LINK_UNAVAILABLE', {
       setupIssue: link.setupIssue,
+      diagnosticCode: link.diagnosticCode,
     });
     const url = new URL('/auth/select-role', origin);
     url.searchParams.set('status', mapSetupIssueToStatus(link.setupIssue));
+    url.searchParams.set('code', link.diagnosticCode);
     return redirectAndClear(url);
   }
 

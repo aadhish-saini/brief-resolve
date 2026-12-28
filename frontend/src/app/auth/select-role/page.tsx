@@ -52,9 +52,9 @@ export default async function SelectRolePage({
   const { role, link, status, code } = await searchParams;
   const safeCode = sanitizeDiagnosticCode(code);
 
-  // Prevent redirect loops when a workspace guard or callback explicitly reports an error status.
-  // Clicking "Retry workspace" reloads `/auth/select-role` without `?status=...` to re-run checks.
-  if (isKnownStatusReason(status)) {
+  // Older auth redirects did not include a reference code. Recheck those sessions
+  // so a stale link can recover or show the current failure.
+  if (isKnownStatusReason(status) && (status !== 'auth_sync' || safeCode)) {
     return <SetupUnavailable reason={status} diagnosticCode={safeCode} />;
   }
 
@@ -96,7 +96,7 @@ export default async function SelectRolePage({
           : serverLink.setupIssue === 'jwt_rejected'
           ? 'auth_sync'
           : 'connection';
-      return <SetupUnavailable reason={reason} />;
+      return <SetupUnavailable reason={reason} diagnosticCode={serverLink.diagnosticCode} />;
     }
   }
 
@@ -176,8 +176,10 @@ const workspaceMessages = {
 const diagnosticMessages: Partial<Record<AuthDiagnosticCode, string>> = {
   AUTH_ROLE_CLAIM_MISSING:
     'Enable the Supabase integration in the production Clerk instance. Sign out and sign in again so Clerk issues a session with the database access role.',
+  AUTH_ISSUER_MISSING:
+    'This Clerk session is missing its issuer. Sign out and sign in again to start a fresh session.',
   AUTH_JWT_REJECTED:
-    'Supabase rejected the Clerk session. In Supabase Third-Party Auth, check that the Clerk domain matches the production Clerk Frontend API domain.',
+    'Supabase rejected the Clerk session. Ask the project administrator to verify the session issuer in Supabase Third-Party Auth.',
   AUTH_ACTOR_NULL_LINKED:
     'This account has a saved workspace profile. Ask the project administrator to apply the Clerk identity resilience migration so Supabase can resolve it.',
   AUTH_RLS_DENIED:

@@ -22,6 +22,7 @@ export type AuthDiagnosticCode =
   | 'AUTH_TOKEN_MISSING'
   | 'AUTH_TOKEN_EXPIRED'
   | 'AUTH_ROLE_CLAIM_MISSING'
+  | 'AUTH_ISSUER_MISSING'
   | 'AUTH_JWT_REJECTED'
   | 'AUTH_RPC_MISSING'
   | 'AUTH_RLS_DENIED'
@@ -35,6 +36,7 @@ const VALID_DIAGNOSTIC_CODES = new Set<string>([
   'AUTH_TOKEN_MISSING',
   'AUTH_TOKEN_EXPIRED',
   'AUTH_ROLE_CLAIM_MISSING',
+  'AUTH_ISSUER_MISSING',
   'AUTH_JWT_REJECTED',
   'AUTH_RPC_MISSING',
   'AUTH_RLS_DENIED',
@@ -98,7 +100,12 @@ export type ServerClerkLinkResult =
       supabaseUserId: string | null;
     }
   | { status: 'unlinked'; clerkUserId: string; issuer: string }
-  | { status: 'unavailable'; setupIssue: WorkspaceSetupIssue; errorMessage?: string };
+  | {
+      status: 'unavailable';
+      setupIssue: WorkspaceSetupIssue;
+      diagnosticCode: AuthDiagnosticCode;
+      errorMessage?: string;
+    };
 
 /**
  * Normalizes a Clerk JWT issuer URL (trims whitespace and trailing slashes) so minor
@@ -138,7 +145,7 @@ export async function getActiveClerkClaims(): Promise<ClerkClaims | null> {
     }
     return {
       userId: session.userId,
-      issuer: normalizeClerkIssuer(rawIssuer),
+      issuer: rawIssuer,
     };
   } catch (err) {
     logServerEvent('warn', 'CLERK_CLAIMS_READ_FAILED', {
@@ -192,7 +199,7 @@ function isTransientRpcError(error: { code?: string; message?: string; status?: 
  */
 export async function resolveServerClerkLink(): Promise<ServerClerkLinkResult> {
   if (!isClerkConfigured()) {
-    return { status: 'unavailable', setupIssue: 'clerk_unconfigured' };
+    return { status: 'unavailable', setupIssue: 'clerk_unconfigured', diagnosticCode: 'AUTH_CLERK_UNCONFIGURED' };
   }
 
   const clerkUserId = await getActiveClerkUserId();
@@ -205,6 +212,7 @@ export async function resolveServerClerkLink(): Promise<ServerClerkLinkResult> {
     return {
       status: 'unavailable',
       setupIssue: 'jwt_rejected',
+      diagnosticCode: 'AUTH_ISSUER_MISSING',
       errorMessage: 'Active Clerk session is missing issuer claims.',
     };
   }
@@ -213,13 +221,15 @@ export async function resolveServerClerkLink(): Promise<ServerClerkLinkResult> {
     return {
       status: 'unavailable',
       setupIssue: 'connection',
+      diagnosticCode: 'AUTH_DB_CONNECTION',
       errorMessage: 'Supabase server key is not configured.',
     };
   }
 
   try {
     const admin = createSupabaseAdminClient();
-    const candidates = [claims.issuer, `${claims.issuer}/`];
+    const issuer = normalizeClerkIssuer(claims.issuer);
+    const candidates = [issuer, `${issuer}/`];
 
     for (const issuerCandidate of candidates) {
       const { data, error, status } = await admin
@@ -246,7 +256,12 @@ export async function resolveServerClerkLink(): Promise<ServerClerkLinkResult> {
           message: error.message,
           setupIssue,
         });
-        return { status: 'unavailable', setupIssue, errorMessage: error.message };
+        return {
+          status: 'unavailable',
+          setupIssue,
+          diagnosticCode: pickDiagnosticCode(setupIssue, error),
+          errorMessage: error.message,
+        };
       }
 
       if (data?.profile_id) {
@@ -260,11 +275,13 @@ export async function resolveServerClerkLink(): Promise<ServerClerkLinkResult> {
       }
     }
 
-    return { status: 'unlinked', clerkUserId: claims.userId, issuer: claims.issuer };
+    return { status: 'unlinked', clerkUserId: claims.userId, issuer };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unexpected link lookup failure';
     logServerEvent('error', 'CLERK_LINK_LOOKUP_EXCEPTION', { message });
-    return { status: 'unavailable', setupIssue: 'connection', errorMessage: message };
+    return {
+      status: 'unavailable', setupIssue: 'connection', diagnosticCode: 'AUTH_DB_CONNECTION', errorMessage: message,
+    };
   }
 }
 

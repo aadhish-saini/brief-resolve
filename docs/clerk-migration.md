@@ -119,12 +119,13 @@ BriefResolve **never** auto-links accounts by email alone (to prevent account ta
 
 ### Troubleshoot the signed-in workspace
 
-The public health endpoint checks the database and server key. Sign in and open `/api/auth/session` on the same deployment to check the Clerk-to-Supabase connection. A linked account should report `authenticated: true`, `workspaceReady: true`, and the saved role. The recovery screen shows a reference code when this check fails.
+The public health endpoint checks the database and server key. Sign in and open `/api/auth/session` on the same deployment to check the Clerk-to-Supabase connection. A linked account should report `authenticated: true`, `workspaceReady: true`, and the saved role. The recovery screen shows a reference code when this check fails. For a rejected signed-in session, compare the endpoint's `sessionIssuer`, when present, to the issuer registered in Supabase.
 
 | Reference | Check |
 | --- | --- |
 | `AUTH_ROLE_CLAIM_MISSING` | Enable the native Supabase integration in the production Clerk instance. Sign out and sign in again to get a session with `role: authenticated`. |
 | `AUTH_JWT_REJECTED` | In Supabase **Authentication → Third-Party Auth**, verify the Clerk entry matches the issuer of the active session and that the issuer's signing keys are publicly reachable over HTTPS. |
+| `AUTH_ISSUER_MISSING` | Sign out and sign in again. If the issuer is still missing, check the production Clerk instance serving this deployment. |
 | `AUTH_RPC_MISSING` or `AUTH_ACTOR_NULL_LINKED` | Apply the pending identity migrations, including `20261230_clerk_identity_resilience.sql` for issuer normalization. |
 | `AUTH_RLS_DENIED` | Verify the workspace grants in `20261230_clerk_identity_resilience.sql`. |
 | `AUTH_TOKEN_MISSING` or `AUTH_TOKEN_EXPIRED` | Sign out and sign in again, then retry. |

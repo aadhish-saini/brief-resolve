@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   diagnoseNullActorForLinkedUser,
+  getActiveClerkClaims,
   getActiveClerkUserId,
   readWorkspaceIdentity,
   resolveServerClerkLink,
@@ -67,6 +68,7 @@ export async function GET() {
       const serverLink = await resolveServerClerkLink();
       const status = mapSetupIssueToStatus(setupIssue);
       const codeParam = diagnosticCode ? `&code=${encodeURIComponent(diagnosticCode)}` : '';
+      const claims = setupIssue === 'jwt_rejected' ? await getActiveClerkClaims() : null;
       return sessionResponse(
         {
           configured: true,
@@ -75,6 +77,7 @@ export async function GET() {
           workspaceReady: false,
           setupIssue,
           diagnosticCode,
+          sessionIssuer: claims?.issuer,
           role: serverLink.status === 'linked' ? serverLink.role : null,
           redirectPath: `/auth/select-role?status=${status}${codeParam}`,
           error:
@@ -125,6 +128,7 @@ export async function GET() {
 
       if (serverLink.status === 'unavailable') {
         const status = mapSetupIssueToStatus(serverLink.setupIssue);
+        const code = encodeURIComponent(serverLink.diagnosticCode);
         return sessionResponse(
           {
             configured: true,
@@ -132,9 +136,10 @@ export async function GET() {
             provider: 'clerk',
             workspaceReady: false,
             setupIssue: serverLink.setupIssue,
+            diagnosticCode: serverLink.diagnosticCode,
             role: null,
             roleSource: 'unset',
-            redirectPath: `/auth/select-role?status=${status}`,
+            redirectPath: `/auth/select-role?status=${status}&code=${code}`,
             error: 'Workspace identity is temporarily unavailable.',
           },
           503
