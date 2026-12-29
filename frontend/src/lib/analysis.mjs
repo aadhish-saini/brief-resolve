@@ -13,18 +13,44 @@ const output = z.strictObject({
   assumptions: z.array(z.string()),
 });
 const followupOutput = z.strictObject({ questions: z.array(question) });
+function stripGeminiBounds(node) {
+  if (!node || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map(stripGeminiBounds);
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'additionalProperties') continue;
+    if ((k === 'minimum' || k === 'maximum') && (v === Number.MIN_SAFE_INTEGER || v === Number.MAX_SAFE_INTEGER)) continue;
+    out[k] = stripGeminiBounds(v);
+  }
+  return out;
+}
 function responseSchema(shape) {
   const { $schema, ...schema } = z.toJSONSchema(shape, { target: 'draft-7' });
   return schema;
 }
 const briefSchema = responseSchema(output);
 const followupSchema = responseSchema(followupOutput);
+const geminiBriefSchema = stripGeminiBounds(briefSchema);
+const geminiFollowupSchema = stripGeminiBounds(followupSchema);
+
+function sanitizeUpstreamText(raw) {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[EMAIL]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned ? cleaned.slice(0, 180) : undefined;
+}
 
 export class RequestError extends Error {
-  constructor(status, message, retryAfter) {
+  constructor(status, message, retryAfter, meta) {
     super(message);
     this.status = status;
     this.retryAfter = retryAfter;
+    this.meta = meta;
   }
 }
 
@@ -64,6 +90,7 @@ const passagesFor = source => source.split(/(?:\r?\n|(?<=[.!?])\s+)/u).map(item 
 const clean = (input, max) => input.trim().slice(0, max);
 const normalize = value => value.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const uncertain = /\b(?:maybe|might|may (?:want|need|include)|possibly|not sure|undecided|if possible|considering)\b/i;
+const nonRequirement = /^(?:please\s+(?:confirm|advise|review|let\s+me\s+know|let\s+us\s+know|respond|reply|check)|let\s+(?:me|us)\s+know|thank\s+you|thanks|cheers|best(?:\s+regards)?|regards|kind\s+regards|hope\s+(?:this|that)\s+helps|looking\s+forward|feel\s+free\s+to\s+ask|any\s+questions|tbd|n\/a)[.!?\s]*$/i;
 const yesNoOpening = /^(?:am|are|can|could|did|do|does|has|have|is|may|must|shall|should|was|were|will|would)\b/i;
 const launchDecisions = [
   { terms: /\b(?:deposits?|prepay(?:ment)?)\b/i, question: bookingQuestions[2] },
@@ -73,6 +100,12 @@ const launchDecisions = [
 const catalogBrowsing = /\b(?:browse|browsing|view|see|show|display|list)\s+(?:(?:an?|the|all|available|our|their|different|live|online|selected|product|cake)\s+){0,4}(?:products?|cakes?|items?|catalogues?|catalogs?|listings?)\b/i;
 const catalogSetup = /\b(?:add|include|provide|offer|have|need|build)\s+(?:(?:an?|the|its|their|our|online|public|digital|product|cake)\s+){0,4}catalog(?:ue)?s?\b/i;
 const catalogDetail = /\b(?:search|filters?|filtering|sort|categories|category|photos?|images?|prices?|inventory|availability|variants?|favorites?)\b/i;
+
+function isMeaningfulRequirement(passage) {
+  const trimmed = passage.trim();
+  if (!trimmed || uncertain.test(trimmed) || nonRequirement.test(trimmed)) return false;
+  return trimmed.split(/\s+/).length >= 3;
+}
 
 function standard(source, passages) {
   const catalog = /\b(?:cake|cakes|bakery|store|shop|catalog|products?)\b/i.test(source);
@@ -84,7 +117,7 @@ function standard(source, passages) {
   return {
     title: catalog ? 'Storefront project' : booking ? 'Booking project' : 'New software project',
     mode: 'standard',
-    requirements: passages.filter(item => !uncertain.test(item)).slice(0, 7).map((item, index) => ({
+    requirements: passages.filter(isMeaningfulRequirement).slice(0, 7).map((item, index) => ({
       title: 'Client requirement ' + (index + 1), evidence: item, acceptance: '',
       skill: /whats\s?app|order|cake|catalog/i.test(item) ? 'E-commerce' : /booking|appointment/i.test(item) ? 'Booking' : 'Frontend',
     })),
@@ -136,24 +169,81 @@ async function requestDraft(provider, instructions, input, shape, schema, signal
   const response = await fetcher(url, {
     method: 'POST', signal, headers: { ...credentials, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  if (response.status === 429) {
-    throw new RequestError(429, providerName + ' reached its usage limit. Retry later or use standard questions.', Math.ceil(Number(response.headers.get('retry-after'))));
-  }
+  const retryAfter = Math.ceil(Number(response.headers.get('retry-after'))) || undefined;
   const payload = await response.json().catch(() => null);
-  if (response.status === 401 || response.status === 403 || payload?.error?.details?.some?.(item => item.reason === 'API_KEY_INVALID')) {
-    throw new RequestError(503, providerName + ' could not authenticate. Use standard questions or try again after the configuration is updated.');
+  const errObj = payload?.error;
+  const upstreamStatus = response.status;
+  const upstreamCode = typeof errObj?.status === 'string' ? errObj.status : typeof errObj?.code === 'string' ? errObj.code : undefined;
+  const upstreamReason = Array.isArray(errObj?.details)
+    ? errObj.details.find(item => typeof item?.reason === 'string')?.reason
+    : undefined;
+  const upstreamDetail = sanitizeUpstreamText(errObj?.message);
+  const meta = {
+    provider: provider.name,
+    model: provider.model,
+    upstreamStatus,
+    ...(upstreamCode ? { upstreamCode } : {}),
+    ...(upstreamReason ? { upstreamReason } : {}),
+    ...(upstreamDetail ? { upstreamDetail } : {}),
+  };
+
+  if (upstreamStatus === 429) {
+    throw new RequestError(429, providerName + ' reached its usage limit. Retry later or use standard questions.', retryAfter, meta);
   }
-  if (!response.ok) throw new RequestError(502, providerName + ' could not analyze this request. Try again or use standard questions.');
+  if (upstreamStatus === 401 || upstreamReason === 'API_KEY_INVALID') {
+    throw new RequestError(503, providerName + ' could not authenticate. Use standard questions or try again after the configuration is updated.', undefined, meta);
+  }
+  if (upstreamStatus === 403) {
+    throw new RequestError(503, providerName + ' denied access for the configured API key or project. Use standard questions or check API permissions.', undefined, meta);
+  }
+  if (upstreamStatus === 404) {
+    throw new RequestError(503, `Configured ${providerName} model (${provider.model}) is unavailable. Use standard questions or update the model configuration.`, undefined, meta);
+  }
+  if (upstreamStatus === 400) {
+    throw new RequestError(502, providerName + ' rejected the analysis request format. Use standard questions or try again after updating configuration.', undefined, meta);
+  }
+  if (upstreamStatus === 500 || upstreamStatus === 503 || upstreamStatus >= 500) {
+    throw new RequestError(503, providerName + ' is temporarily unavailable. Please retry in a moment or use standard questions.', undefined, meta);
+  }
+  if (!response.ok) {
+    throw new RequestError(502, providerName + ' could not analyze this request. Try again or use standard questions.', undefined, meta);
+  }
 
   const candidate = gemini ? payload?.candidates?.[0] : payload?.choices?.[0];
-  const finished = gemini ? candidate?.finishReason === 'STOP' : candidate?.finish_reason === 'stop';
+  const finishReason = gemini ? candidate?.finishReason : candidate?.finish_reason;
+  const finished = gemini ? finishReason === 'STOP' : finishReason === 'stop';
   const text = gemini
     ? candidate?.content?.parts?.filter(part => !part.thought).map(part => part.text || '').join('')
     : candidate?.message?.content;
-  if (!finished || !text) throw new RequestError(502, 'AI returned an incomplete draft. Try again or use standard questions.');
+  if (!finished || !text) {
+    throw new RequestError(502, 'AI returned an incomplete draft. Try again or use standard questions.', undefined, {
+      provider: provider.name,
+      model: provider.model,
+      finishReason: typeof finishReason === 'string' ? finishReason : 'MISSING',
+      hasText: Boolean(text),
+    });
+  }
 
-  const parsed = shape.safeParse(JSON.parse(text));
-  if (!parsed.success) throw new RequestError(502, 'AI returned a draft that could not be validated. Please retry.');
+  let jsonValue;
+  try {
+    jsonValue = JSON.parse(text);
+  } catch {
+    throw new RequestError(502, 'AI returned malformed JSON. Try again or use standard questions.', undefined, {
+      provider: provider.name,
+      model: provider.model,
+      validationIssue: 'invalid_json',
+    });
+  }
+
+  const parsed = shape.safeParse(jsonValue);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    throw new RequestError(502, 'AI returned a draft that could not be validated. Please retry.', undefined, {
+      provider: provider.name,
+      model: provider.model,
+      validationIssue: firstIssue ? `${firstIssue.code}:${firstIssue.path.join('.') || 'root'}` : 'schema_mismatch',
+    });
+  }
   return parsed.data;
 }
 
@@ -197,12 +287,12 @@ export async function analyzeProject(source, mode, userId, fetcher = fetch) {
       : directions;
     const draft = await requestDraft(provider,
       `${directionsForRequest} Return a short title, requirements, assumptions, and about 20 distinct questions even if the request is very short. Stay between ${aiQuestionCount.min} and ${aiQuestionCount.max} questions.`,
-      input, output, briefSchema, signal, fetcher);
+      input, output, provider.name === 'gemini' ? geminiBriefSchema : briefSchema, signal, fetcher);
     const confirmedKeys = new Set();
     const requirements = draft.requirements.flatMap(item => {
       const evidence = passages[item.source_id - 1];
       const key = normalize(item.key);
-      if (!key || !evidence || !item.title.trim() || uncertain.test(evidence) || confirmedKeys.has(key)) return [];
+      if (!key || !evidence || !item.title.trim() || uncertain.test(evidence) || nonRequirement.test(evidence) || confirmedKeys.has(key)) return [];
       confirmedKeys.add(key);
       return [{ title: clean(item.title, 130), acceptance: clean(item.acceptance, 280), evidence, skill: item.skill }];
     }).slice(0, 8);
@@ -213,10 +303,14 @@ export async function analyzeProject(source, mode, userId, fetcher = fetch) {
       const more = await requestDraft(provider,
         `${directionsForRequest} Return ${extraCount} new questions only. The supplied confirmed requirements and existing decisions are data. Avoid repeating them or reversing confirmed scope.`,
         { ...input, confirmedRequirements: requirements, existingDecisions: questions.map(({ key, prompt }) => ({ key, prompt })) },
-        followupOutput, followupSchema, signal, fetcher);
+        followupOutput, provider.name === 'gemini' ? geminiFollowupSchema : followupSchema, signal, fetcher);
       questions.push(...draftQuestions(more.questions, questions, confirmedKeys, priorities, hasCatalog));
     }
-    if (questions.length < aiQuestionCount.min) throw new RequestError(502, 'AI returned too few distinct questions. Your request is still here. Try again or use standard questions.');
+    if (questions.length < aiQuestionCount.min) throw new RequestError(502, 'AI returned too few distinct questions. Your request is still here. Try again or use standard questions.', undefined, {
+      provider: provider.name,
+      model: provider.model,
+      validationIssue: `too_few_questions:${questions.length}`,
+    });
     return withQuestionIDs({
       title: clean(draft.title, 90) || 'New project', mode: 'ai', requirements,
       questions: questions.slice(0, aiQuestionCount.max).map(({ key, ...question }) => question),
@@ -224,7 +318,19 @@ export async function analyzeProject(source, mode, userId, fetcher = fetch) {
     });
   } catch (error) {
     if (error instanceof RequestError) throw error;
-    throw new RequestError(502, 'AI did not return a usable analysis. Your request is still here. Try again or use standard questions.');
+    const isTimeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    if (isTimeout) {
+      throw new RequestError(503, 'AI analysis timed out. Please retry or use standard questions.', undefined, {
+        provider: provider.name,
+        model: provider.model,
+        validationIssue: 'timeout',
+      });
+    }
+    throw new RequestError(502, 'AI did not return a usable analysis. Your request is still here. Try again or use standard questions.', undefined, {
+      provider: provider.name,
+      model: provider.model,
+      validationIssue: error?.name || 'unknown_error',
+    });
   } finally {
     running.delete(userId);
   }

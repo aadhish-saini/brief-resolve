@@ -122,12 +122,25 @@ export function DeveloperMarketplace({ projectId }: { projectId?: string }) {
     };
   }, [marketplaceQuery, marketplaceFilters, refreshTick]);
 
-  // Publish dynamic filter facets to the merged top navbar filters
+  // Publish dynamic filter facets to the merged top navbar filters (case-insensitive dedupe)
   useEffect(() => {
-    const skills = Array.from(new Set(developers.flatMap((d) => d.skills))).sort();
+    const skillMap = new Map<string, string>();
+    for (const dev of developers) {
+      for (const raw of dev.skills) {
+        const cleaned = raw.trim();
+        if (!cleaned) continue;
+        const key = cleaned.toLowerCase();
+        const existing = skillMap.get(key);
+        // Prefer mixed-case casing (e.g. "JavaScript" over "Javascript") when both appear
+        if (!existing || (existing === existing.charAt(0).toUpperCase() + existing.slice(1).toLowerCase() && cleaned !== existing)) {
+          skillMap.set(key, cleaned);
+        }
+      }
+    }
+    const skills = Array.from(skillMap.values()).sort((a, b) => a.localeCompare(b));
     const locations = Array.from(
       new Set(developers.map((d) => d.location.split(',')[0].trim()).filter(Boolean))
-    ).sort();
+    ).sort((a, b) => a.localeCompare(b));
     setMarketplaceFacets({ skills, locations });
   }, [developers, setMarketplaceFacets]);
 

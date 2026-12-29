@@ -187,21 +187,29 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
     if (!isSupabaseConfigured()) return;
 
     const supabase = createSupabaseBrowserClient();
-    getBrowserWorkspaceUser(supabase).then(({ data }) => {
+    getBrowserWorkspaceUser(supabase).then(async ({ data }) => {
       const authUser = data.user;
       if (authUser) {
+        const { data: profileRow } = await supabase
+          .from('profiles')
+          .select('full_name, bio, avatar_url')
+          .eq('user_id', authUser.id)
+          .maybeSingle();
+
         setUser({
           fullName:
+            profileRow?.full_name ||
             (authUser.user_metadata?.full_name as string | undefined) ||
             (authUser.user_metadata?.name as string | undefined) ||
             authUser.email?.split('@')[0] ||
             'Client User',
           email: authUser.email ?? '',
           avatarUrl:
+            profileRow?.avatar_url ||
             (authUser.user_metadata?.avatar_url as string | undefined) ||
             (authUser.user_metadata?.picture as string | undefined) ||
             null,
-          bio: '',
+          bio: profileRow?.bio ?? '',
           isDemoUser: false,
         });
       }
@@ -946,7 +954,8 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
             deliverables: included,
             technicalRequirements: report.skills,
             assumptions: report.assumptions,
-            unresolvedQuestions: excluded,
+            constraints: excluded,
+            unresolvedQuestions: [],
             clientApprovalNote: `Approved and finalized on ${today}.`,
           };
           return {
@@ -977,7 +986,7 @@ export function ClientWorkspaceProvider({ children }: { children: React.ReactNod
                 id: `act-${Date.now()}`,
                 projectId: p.id,
                 projectName: p.name,
-                type: 'report_saved',
+                type: 'Project Brief Finalized',
                 description: `Saved final project report (${included.length} included, ${excluded.length} deferred).`,
                 actor: user.fullName,
                 timestamp: 'Just now',

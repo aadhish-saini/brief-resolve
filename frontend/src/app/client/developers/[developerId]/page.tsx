@@ -809,7 +809,7 @@ export default function DeveloperProfilePage() {
         {/* 01. TECHNICAL EXPERTISE */}
         <section className="dev-box p-5 sm:p-6">
           <h2 className="text-[18px] font-bold text-[#172B4D] mb-4">
-            <span className="text-[#2563EB] mr-2">01.</span>Technical Expertise
+            <span className="text-[#2563EB] mr-2">01.</span>{' '}Technical Expertise
           </h2>
 
           {profile.technicalSkillGroups.length === 0 ? (
@@ -848,7 +848,7 @@ export default function DeveloperProfilePage() {
         {/* 02. PROFESSIONAL SKILLS */}
         <section className="dev-box p-5 sm:p-6">
           <h2 className="text-[18px] font-bold text-[#172B4D] mb-3">
-            <span className="text-[#2563EB] mr-2">02.</span>Professional Skills
+            <span className="text-[#2563EB] mr-2">02.</span>{' '}Professional Skills
           </h2>
           {profile.professionalSkills.length === 0 ? (
             <p className="text-[13.5px] text-[#667085] italic">
@@ -871,7 +871,7 @@ export default function DeveloperProfilePage() {
         {/* 03. EXPERIENCE */}
         <section className="dev-box p-5 sm:p-6">
           <h2 className="text-[18px] font-bold text-[#172B4D] mb-3">
-            <span className="text-[#2563EB] mr-2">03.</span>Experience
+            <span className="text-[#2563EB] mr-2">03.</span>{' '}Experience
           </h2>
 
           <div className="flex flex-wrap gap-4 text-[13.5px] text-[#344054] mb-4">
@@ -914,7 +914,7 @@ export default function DeveloperProfilePage() {
         {/* 04. PORTFOLIO & WORK SAMPLES */}
         <section id="portfolio-section" className="dev-box p-5 sm:p-6 scroll-mt-4">
           <h2 className="text-[18px] font-bold text-[#172B4D] mb-4">
-            <span className="text-[#2563EB] mr-2">04.</span>Portfolio &amp; Work Samples
+            <span className="text-[#2563EB] mr-2">04.</span>{' '}Portfolio &amp; Work Samples
           </h2>
 
           {profile.portfolioProjects.length === 0 ? (
@@ -981,7 +981,7 @@ export default function DeveloperProfilePage() {
         {/* 05. AVAILABILITY & WORK PREFERENCES */}
         <section className="dev-box p-5 sm:p-6">
           <h2 className="text-[18px] font-bold text-[#172B4D] mb-4">
-            <span className="text-[#2563EB] mr-2">05.</span>Availability &amp; Work Preferences
+            <span className="text-[#2563EB] mr-2">05.</span>{' '}Availability &amp; Work Preferences
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-[13.5px]">
@@ -1056,6 +1056,7 @@ export default function DeveloperProfilePage() {
               </div>
               <button
                 type="button"
+                aria-label="Close invitation modal"
                 onClick={() => setInviteOpen(false)}
                 className="dev-btn w-8 h-8 grid place-items-center"
               >
@@ -1188,6 +1189,7 @@ export default function DeveloperProfilePage() {
               </div>
               <button
                 type="button"
+                aria-label="Close project preview"
                 onClick={() => setActiveProject(null)}
                 className="dev-btn w-8 h-8 grid place-items-center"
               >

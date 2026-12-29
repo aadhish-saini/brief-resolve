@@ -1,5 +1,6 @@
 import React from 'react';
 import { Clock } from 'lucide-react';
+import { formatActivityType } from '@/lib/ai-project-mapper';
 import type { ClientProject } from '@/types/workspace';
 
 export function ProjectActivityTab({ project }: { project: ClientProject }) {
@@ -15,7 +16,9 @@ export function ProjectActivityTab({ project }: { project: ClientProject }) {
             <li key={entry.id} className="pl-6 relative">
               <span className="absolute -left-[5px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#0a73ff] ring-4 ring-[#d9eefb]" />
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <p className="text-[14px] font-semibold text-[#171d22]">{entry.type}</p>
+                <p className="text-[14px] font-semibold text-[#171d22]">
+                  {formatActivityType(entry.type)}
+                </p>
                 <span className="inline-flex items-center gap-1 text-[12px] text-[#7b8a96]">
                   <Clock className="w-3.5 h-3.5" />
                   {entry.timestamp}

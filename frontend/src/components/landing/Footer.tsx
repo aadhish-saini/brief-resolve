@@ -62,7 +62,9 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href="mailto:hello@briefresolve.com?subject=BriefResolve%20Inquiry"
+                  href="https://github.com/aadhish-saini/brief-resolve/issues"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="hover:text-[#2563eb] transition-colors"
                 >
                   Contact

@@ -336,10 +336,12 @@ export default function ClientProjectsPage() {
           <div className="br-dash-panel border border-dashed border-[#a9cbe0] p-12 text-center">
             <FolderKanban className="w-8 h-8 text-[#7b8a96] mx-auto mb-2" />
             <p className="text-[15px] font-semibold text-[#171d22]">
-              No projects match your filters
+              {displayProjects.length === 0 ? 'No projects yet' : 'No projects match your filters'}
             </p>
             <p className="text-[13.5px] text-[#4b5a66] mt-1">
-              Try clearing your search or selecting &ldquo;All Projects&rdquo;.
+              {displayProjects.length === 0
+                ? 'Click "Create Project" to turn your first client request into a structured brief.'
+                : <>Try clearing your search or selecting &ldquo;All Projects&rdquo;.</>}
             </p>
           </div>
         ) : viewMode === 'cards' ? (

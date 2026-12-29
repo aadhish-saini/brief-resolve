@@ -6,7 +6,7 @@
   },
   "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{apiKey}}", "type": "string" }] },
   "variable": [
-    { "key": "baseUrl", "value": "https://frontend-kappa-beryl-61.vercel.app" },
+    { "key": "baseUrl", "value": "https://aadhishsaini.cv" },
     { "key": "apiKey", "value": "" },
     { "key": "onlinePayment", "value": "yes" },
     { "key": "idempotencyKey", "value": "" },

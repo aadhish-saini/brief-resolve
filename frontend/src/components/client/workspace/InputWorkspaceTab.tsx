@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { ClientProject, ProjectInputDocument } from '@/types/workspace';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
+import { mapAiApiProjectToClientProject, type AiClarifyApiProject } from '@/lib/ai-project-mapper';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 
 interface InputWorkspaceTabProps {
@@ -25,7 +27,8 @@ export function InputWorkspaceTab({
   onGoToClarification,
   onReviseScope,
 }: InputWorkspaceTabProps) {
-  const { saveProjectInputs, runMockAiAnalysis } = useClientWorkspace();
+  const live = isSupabaseConfigured();
+  const { saveProjectInputs, runMockAiAnalysis, addAiProject, user } = useClientWorkspace();
 
   const [description, setDescription] = useState(project.inputs.description);
   const [pastedConversation, setPastedConversation] = useState(
@@ -36,6 +39,7 @@ export function InputWorkspaceTab({
   const [newLink, setNewLink] = useState('');
   const [documents, setDocuments] = useState<ProjectInputDocument[]>(project.inputs.documents);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -69,9 +73,10 @@ export function InputWorkspaceTab({
     }
   }
 
-  function handleAnalyze() {
+  async function handleAnalyze() {
     if (analyzing || savingDraft) return;
     setAnalyzing(true);
+    setAnalysisError(null);
     try {
       saveProjectInputs(project.id, {
         description,
@@ -80,8 +85,35 @@ export function InputWorkspaceTab({
         referenceLinks,
         documents,
       });
-      runMockAiAnalysis(project.id);
+      if (!live) {
+        runMockAiAnalysis(project.id);
+        onGoToClarification();
+        return;
+      }
+      const source = [pastedConversation, requirements, description].map((s) => s.trim()).filter(Boolean).join('\n\n');
+      if (source.length < 3) {
+        setAnalysisError('Enter a project request before starting analysis.');
+        return;
+      }
+      const response = await fetch('/api/ai/clarify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: project.name, source, mode: 'ai' }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok || !payload.project) {
+        throw new Error(payload.error || 'Could not analyze this request.');
+      }
+      addAiProject(
+        mapAiApiProjectToClientProject(payload.project as AiClarifyApiProject, {
+          ownerId: payload.ownerId,
+          actorName: user.fullName,
+          persistedTo: 'supabase',
+        })
+      );
       onGoToClarification();
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Could not analyze this request.');
     } finally {
       setAnalyzing(false);
     }
@@ -258,9 +290,17 @@ export function InputWorkspaceTab({
       </div>
 
       <div className="pt-4 border-t border-[#c3dceb] flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[12px] text-[#4b5a66]">
-          Live Gemini extraction pipeline lives in <code className="font-mono">ai/</code> (not yet connected in preview).
-        </p>
+        {analysisError ? (
+          <p role="alert" className="text-[12.5px] font-medium text-[#b91c1c]">
+            {analysisError}
+          </p>
+        ) : (
+          <p className="text-[12px] text-[#4b5a66]">
+            {live
+              ? 'Uses the live BriefResolve /api/ai/clarify workflow.'
+              : 'Demo preview mode uses local placeholder clarification questions.'}
+          </p>
+        )}
         <div className="flex items-center gap-2.5">
           <button
             type="button"

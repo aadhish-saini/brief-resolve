@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { ClientProject } from '@/types/workspace';
 import { useClientWorkspace } from '@/hooks/useClientWorkspace';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { AiClarifyView } from '@/components/client/ai-workflow/AiClarifyView';
 
@@ -22,6 +23,7 @@ export function AIClarificationTab({
   project,
   onGoToPacket,
 }: AIClarificationTabProps) {
+  const live = isSupabaseConfigured();
   const { answerClarification, runMockAiAnalysis } = useClientWorkspace();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
@@ -78,15 +80,19 @@ export function AIClarificationTab({
           <MessageSquareText className="w-7 h-7 text-[#7b8a96] mx-auto mb-2" />
           <p className="text-[15px] font-semibold text-[#171d22]">No clarification session yet</p>
           <p className="text-[13.5px] text-[#4b5a66] mt-1">
-            Click Analyze with AI from your Input Workspace to extract demo clarification questions.
+            {live
+              ? 'Open the Input Workspace and submit your project request to start clarification through the BriefResolve API.'
+              : 'Click Analyze with AI from your Input Workspace to extract demo clarification questions.'}
           </p>
-          <button
-            type="button"
-            onClick={() => runMockAiAnalysis(project.id)}
-            className="mt-4 h-9 px-4 br-dash-primary-btn text-[13px] font-medium cursor-pointer"
-          >
-            Run Demo Analysis
-          </button>
+          {!live && (
+            <button
+              type="button"
+              onClick={() => runMockAiAnalysis(project.id)}
+              className="mt-4 h-9 px-4 br-dash-primary-btn text-[13px] font-medium cursor-pointer"
+            >
+              Run Demo Analysis
+            </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-4">

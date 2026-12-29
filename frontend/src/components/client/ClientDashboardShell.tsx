@@ -245,29 +245,26 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 ))}
               </nav>
 
-              <hr className="w-[56px] border-white/90 my-2 shrink-0" />
-
               {/* Quick Developer Chat Shortcuts */}
-              <div className="flex flex-col items-center gap-3 shrink-0">
-                {(conversations.length > 0
-                  ? conversations.slice(0, 2)
-                  : [
-                      { id: 'm1', developerInitials: 'RD' },
-                      { id: 'm2', developerInitials: 'EM' },
-                    ]
-                ).map((c, idx) => (
-                  <Link
-                    key={c.id}
-                    href="/client/messages"
-                    title="Open Chat"
-                    aria-label="Open Chat"
-                    className="w-[28px] h-[28px] rounded-full text-white text-[11px] font-bold grid place-items-center transition-transform hover:scale-110"
-                    style={{ backgroundColor: idx === 0 ? '#1d63ed' : '#a445dc' }}
-                  >
-                    {c.developerInitials}
-                  </Link>
-                ))}
-              </div>
+              {conversations.length > 0 && (
+                <>
+                  <hr className="w-[56px] border-white/90 my-2 shrink-0" />
+                  <div className="flex flex-col items-center gap-3 shrink-0">
+                    {conversations.slice(0, 2).map((c, idx) => (
+                      <Link
+                        key={c.id}
+                        href="/client/messages"
+                        title={`Open chat with ${c.developerName}`}
+                        aria-label={`Open chat with ${c.developerName}`}
+                        className="w-[28px] h-[28px] rounded-full text-white text-[11px] font-bold grid place-items-center transition-transform hover:scale-110"
+                        style={{ backgroundColor: idx === 0 ? '#1d63ed' : '#a445dc' }}
+                      >
+                        {c.developerInitials}
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="h-2 shrink-0" />
@@ -328,6 +325,8 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                     strokeWidth={1.8}
                   />
                   <input
+                    id="client-nav-search"
+                    name="developerSearch"
                     type="search"
                     value={marketplaceQuery}
                     onChange={(e) => {
@@ -397,7 +396,7 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                       <div className="divide-y divide-[#dbe8f6] max-h-[280px] overflow-y-auto dev-scroll">
                         {notifications.length === 0 ? (
                           <p className="px-4 py-6 text-center text-[12.5px] text-[#667085]">
-                            No message notifications yet.
+                            No notifications yet.
                           </p>
                         ) : (
                           notifications.map((n) => (
@@ -537,10 +536,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
             {isMarketplaceHome && (
               <div className="border-t border-[#dbe8f6] py-2.5 xl:py-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto_0.85fr_auto] gap-2 xl:gap-3 items-end">
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-skills" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Skills
                   </label>
                   <select
+                    id="filter-skills"
+                    name="skill"
                     value={marketplaceFilters.skill}
                     onChange={(e) => updateMarketplaceFilters({ skill: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"
@@ -555,10 +556,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-experience" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Experience
                   </label>
                   <select
+                    id="filter-experience"
+                    name="experience"
                     value={marketplaceFilters.experience}
                     onChange={(e) => updateMarketplaceFilters({ experience: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"
@@ -570,10 +573,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-availability" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Availability
                   </label>
                   <select
+                    id="filter-availability"
+                    name="availability"
                     value={marketplaceFilters.availability}
                     onChange={(e) => updateMarketplaceFilters({ availability: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"
@@ -585,10 +590,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-max-rate" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Hourly Rate
                   </label>
                   <select
+                    id="filter-max-rate"
+                    name="maxRate"
                     value={marketplaceFilters.maxRate}
                     onChange={(e) => updateMarketplaceFilters({ maxRate: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"
@@ -601,10 +608,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-location" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Location
                   </label>
                   <select
+                    id="filter-location"
+                    name="location"
                     value={marketplaceFilters.location}
                     onChange={(e) => updateMarketplaceFilters({ location: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"
@@ -621,10 +630,12 @@ function ClientShellInner({ children }: { children: React.ReactNode }) {
                 <span className="hidden lg:block w-[1px] h-[44px] bg-[#cfdded] self-end mb-0.5" />
 
                 <div className="min-w-0">
-                  <label className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
+                  <label htmlFor="filter-sort" className="block text-[11.5px] xl:text-[12.5px] text-[#344054] mb-1">
                     Sort By
                   </label>
                   <select
+                    id="filter-sort"
+                    name="sortBy"
                     value={marketplaceFilters.sortBy}
                     onChange={(e) => updateMarketplaceFilters({ sortBy: e.target.value })}
                     className="w-full dev-select !h-[34px] xl:!h-[36px]"

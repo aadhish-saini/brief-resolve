@@ -126,8 +126,11 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold text-slate-900">Revision history</h3>
         {!data?.project.report && <button className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-700 hover:underline" onClick={onClarify}>Review clarification decisions <ArrowRight size={15} aria-hidden /></button>}
       </div>
-      {data?.revisions.map((revision, index) => <details key={revision.revision} open={index === 0 || undefined} className="rounded-xl border border-slate-200 bg-white p-4">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Revision {revision.revision} · {revision.diff.changes.length} changes · {revision.diff.retained.length} kept · {revision.diff.reopened.length} affected</summary>
+      {data?.revisions.map((revision, index) => {
+        const displayNumber = data.revisions.length - index;
+        const changeCount = revision.diff.changes.length;
+        return <details key={revision.revision} open={index === 0 || undefined} className="rounded-xl border border-slate-200 bg-white p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Revision {displayNumber} · {changeCount} {changeCount === 1 ? 'change' : 'changes'} · {revision.diff.retained.length} kept · {revision.diff.reopened.length} affected</summary>
         <div className="mt-4 grid gap-3">
           {revision.diff.changes.map((change, changeIndex) => <article key={changeIndex} className="rounded-lg bg-slate-50 p-3 text-sm">
             <strong className={change.kind === 'contradicted' || change.kind === 'removed' ? 'text-rose-800' : 'text-slate-900'}>{changeLabels[change.kind]}</strong>
@@ -147,7 +150,8 @@ export function ScopeRevisionPanel({ projectId, onUpdated, onClarify }: {
             <ul className="mt-2 space-y-1">{revision.diff.retained.map((item, row) => <li key={row}>{item.question} <strong>{item.answer === 'yes' ? 'Yes' : 'No'}</strong></li>)}</ul>
           </div>}
         </div>
-      </details>)}
+      </details>;
+      })}
     </div>}
   </section>;
 }

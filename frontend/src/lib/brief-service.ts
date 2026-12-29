@@ -74,7 +74,10 @@ export async function workflowResponse(action: () => Promise<Response>) {
       const headers: Record<string, string> = { 'Cache-Control': 'private, no-store' };
       if (error.retryAfter) headers['Retry-After'] = String(error.retryAfter);
       if (error.status === 401) headers['WWW-Authenticate'] = 'Bearer';
-      return apiError(error.status, statuses[error.status] || 'INTERNAL_ERROR', error.message, { headers });
+      return apiError(error.status, statuses[error.status] || 'INTERNAL_ERROR', error.message, {
+        headers,
+        logContext: error.meta,
+      });
     }
     return apiError(500, 'INTERNAL_ERROR', 'The brief could not be saved. Please try again.');
   }
@@ -147,25 +150,85 @@ export async function workspaceBriefs(rows: BriefRow[]) {
   if (!rows.length) return [];
   const db = briefAdmin();
   const ids = rows.map(row => row.project_id);
-  const [projects, packets] = await Promise.all([
+  const [projects, packets, activityRows] = await Promise.all([
     readStore(db.from('projects').select('id,assigned_developer_id,status,created_at').in('id', ids)),
-    readStore(db.from('project_packets').select('project_id,packet_code,current_version,shared_with_developer').in('project_id', ids)),
+    readStore(db.from('project_packets').select('id,project_id,packet_code,current_version,status,shared_with_developer,updated_at').in('project_id', ids)),
+    readStore(db.from('project_activities').select('id,project_id,actor_id,activity_type,description,created_at').in('project_id', ids).order('created_at', { ascending: false }).limit(200)),
   ]);
+  const packetIds = (packets || []).map(packet => packet.id).filter(Boolean);
+  const versionRows = packetIds.length
+    ? await readStore(db.from('packet_versions')
+        .select('packet_id,version_number,summary_note,overview,objectives,functional_requirements,non_functional_requirements,scope,deliverables,technical_requirements,timeline,budget,assumptions,dependencies,constraints,unresolved_questions,created_by,created_at')
+        .in('packet_id', packetIds)
+        .order('version_number', { ascending: true }))
+    : [];
+
   const projectMap = new Map((projects || []).map(project => [project.id, project]));
   const packetMap = new Map((packets || []).map(packet => [packet.project_id, packet]));
-  const assigned = [...new Set((projects || []).flatMap(project => project.assigned_developer_id ? [project.assigned_developer_id] : []))];
-  const developerRows = assigned.length ? await readStore(db.from('profiles').select('user_id,full_name').in('user_id', assigned)) : [];
-  const names = new Map((developerRows || []).map(developer => [developer.user_id, developer.full_name]));
+  const versionsByPacket = new Map<string, typeof versionRows>();
+  for (const v of versionRows || []) {
+    const list = versionsByPacket.get(v.packet_id) || [];
+    list.push(v);
+    versionsByPacket.set(v.packet_id, list);
+  }
+  const activitiesByProject = new Map<string, typeof activityRows>();
+  for (const a of activityRows || []) {
+    const list = activitiesByProject.get(a.project_id) || [];
+    if (list.length < 30) list.push(a);
+    activitiesByProject.set(a.project_id, list);
+  }
+
+  const profileIds = [...new Set([
+    ...(projects || []).flatMap(project => project.assigned_developer_id ? [project.assigned_developer_id] : []),
+    ...(versionRows || []).flatMap(v => v.created_by ? [v.created_by] : []),
+    ...(activityRows || []).flatMap(a => a.actor_id ? [a.actor_id] : []),
+  ])];
+  const profileRows = profileIds.length ? await readStore(db.from('profiles').select('user_id,full_name').in('user_id', profileIds)) : [];
+  const names = new Map((profileRows || []).map(profile => [profile.user_id, profile.full_name]));
+
   return rows.map(row => {
     const project = projectMap.get(row.project_id);
     const packet = packetMap.get(row.project_id);
+    const pVersions = packet ? (versionsByPacket.get(packet.id) || []) : [];
+    const pActivities = activitiesByProject.get(row.project_id) || [];
     return { ...briefView(row), workspace: {
       assignedDeveloperId: project?.assigned_developer_id || null,
       assignedDeveloperName: names.get(project?.assigned_developer_id) || null,
       packetCode: packet?.packet_code,
       packetVersion: packet?.current_version,
+      packetStatus: packet?.status,
+      packetUpdatedAt: packet?.updated_at,
       shared: packet?.shared_with_developer || false,
       createdAt: project?.created_at,
+      packetVersions: pVersions.map(v => ({
+        version: v.version_number,
+        createdAt: v.created_at,
+        note: v.summary_note || 'Saved packet version',
+        author: (v.created_by && names.get(v.created_by)) || 'Client',
+        sections: {
+          overview: v.overview || '',
+          objectives: v.objectives || [],
+          functionalRequirements: v.functional_requirements || [],
+          nonFunctionalRequirements: v.non_functional_requirements || [],
+          scope: v.scope || [],
+          deliverables: v.deliverables || [],
+          technicalRequirements: v.technical_requirements || [],
+          timeline: v.timeline || 'To be confirmed with developer',
+          budget: v.budget || '',
+          assumptions: v.assumptions || [],
+          dependencies: v.dependencies || [],
+          constraints: v.constraints || [],
+          unresolvedQuestions: v.unresolved_questions || [],
+          clientApprovalNote: v.summary_note || '',
+        },
+      })),
+      activities: pActivities.map(a => ({
+        id: a.id,
+        type: a.activity_type,
+        description: a.description,
+        actor: (a.actor_id && names.get(a.actor_id)) || 'Workspace member',
+        createdAt: a.created_at,
+      })),
     } };
   });
 }

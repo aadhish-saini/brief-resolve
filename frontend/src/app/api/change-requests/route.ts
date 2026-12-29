@@ -210,14 +210,9 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  if (
-    ['approved', 'rejected'].includes(status) &&
-    cr.submitted_by === auth.user.id &&
-    proj.assigned_developer_id &&
-    proj.client_id !== proj.assigned_developer_id
-  ) {
+  if (['approved', 'rejected'].includes(status) && cr.submitted_by === auth.user.id) {
     return NextResponse.json(
-      { ok: false, error: 'The other project participant must approve or reject this request.' },
+      { ok: false, error: 'You cannot approve or reject your own change request.' },
       { status: 403 }
     );
   }
