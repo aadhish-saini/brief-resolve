@@ -6,7 +6,16 @@ import { Flag, LoaderCircle } from 'lucide-react';
 type Requirement = { title: string; evidence: string; acceptance?: string; explanation?: string };
 type Blocker = { id: string; brief_revision?: number; requirement: Requirement; question: string; decision: 'yes' | 'no' | null;
   resolution: string | null; created_at?: string | null; resolved_at: string | null };
-type Review = { assigned: boolean; revision: number | null; finalized: boolean; requirements: Requirement[]; blockers: Blocker[] };
+type Review = {
+  assigned: boolean;
+  projectStatus?: string;
+  revision: number | null;
+  finalized: boolean;
+  openBlockerCount?: number;
+  kickoffReady?: boolean;
+  requirements: Requirement[];
+  blockers: Blocker[];
+};
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return '';
@@ -81,10 +90,46 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
     if (draft && await write('PATCH', { id, decision: draft.decision, resolution: draft.resolution.trim() })) onResolved?.();
   }
 
+  async function startKickoff() {
+    if (busy || loading || !review?.kickoffReady) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await fetch(endpoint, { method: 'PUT' });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || 'Kickoff is currently blocked.');
+      setNotice('Kickoff confirmed. Project is now In Progress.');
+      setRefresh(value => value + 1);
+      onResolved?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Kickoff could not be started.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
     <div className="mb-5 flex items-start gap-3"><Flag size={21} className="mt-1 shrink-0 text-blue-700" aria-hidden />
       <div><h2 className="text-xl font-semibold text-slate-900">Kickoff review</h2>
         <p className="mt-1 text-sm text-slate-600">Resolve requirement-level blockers before work starts.</p></div></div>
+    {review?.assigned && review.finalized && <div className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-sm ${
+      review.projectStatus === 'in_progress' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' :
+      (review.openBlockerCount ?? 0) > 0 ? 'border-amber-200 bg-amber-50 text-amber-950' :
+      'border-blue-200 bg-blue-50 text-blue-950'
+    }`}>
+      <span>{review.projectStatus === 'in_progress'
+        ? 'Kickoff started — all required decisions are recorded.'
+        : (review.openBlockerCount ?? 0) > 0
+        ? `Kickoff blocked — ${review.openBlockerCount} open ${review.openBlockerCount === 1 ? 'blocker' : 'blockers'} must be resolved first.`
+        : 'Ready for kickoff — brief is finalized with zero open blockers.'}</span>
+      {review.projectStatus !== 'in_progress' && (
+        <button type="button" onClick={startKickoff} disabled={busy || loading || !review.kickoffReady}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+          {busy && <LoaderCircle size={14} className="animate-spin" aria-hidden />}Start kickoff
+        </button>
+      )}
+    </div>}
     {loading && <p role="status" className="mb-3 text-sm text-slate-600">Loading kickoff review…</p>}
     {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error} <button type="button" className="ml-2 font-semibold underline" onClick={() => { setError(''); setRefresh(value => value + 1); }}>Reload</button></p>}
     {notice && <p role="status" className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}

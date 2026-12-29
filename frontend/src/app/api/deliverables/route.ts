@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { sendUserNotificationEmail } from '@/lib/email/notifications';
+import { uuidSchema } from '@/lib/validation/api-schemas';
 import {
   createServerNotification,
   isSchemaMissingError,
@@ -15,6 +17,9 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   const projectId = new URL(request.url).searchParams.get('projectId');
+  if (projectId && !uuidSchema.safeParse(projectId).success) {
+    return NextResponse.json({ ok: false, error: 'Invalid project ID.' }, { status: 400 });
+  }
   let query = auth.supabase
     .from('deliverables')
     .select('*')
@@ -102,13 +107,22 @@ export async function POST(request: NextRequest) {
   }
 
   if (submitNow && proj.client_id) {
+    const href = `/client/projects/${projectId}`;
     await createServerNotification({
       userId: proj.client_id,
       type: 'deliverable_submitted',
       title: 'Deliverable Submitted',
       description: `"${title}" is ready for your review on "${proj.name}".`,
-      href: `/client/projects/${projectId}`,
+      href,
       projectId,
+    });
+    void sendUserNotificationEmail({
+      userId: proj.client_id,
+      subject: `Deliverable submitted: ${title}`,
+      heading: 'A deliverable is ready for review',
+      message: `"${title}" was submitted on "${proj.name}". Review and approve it or request changes in your workspace.`,
+      href,
+      ctaLabel: 'Review deliverable',
     });
   }
 
@@ -134,7 +148,7 @@ export async function PATCH(request: NextRequest) {
 
   const id = typeof body.id === 'string' ? body.id : '';
   const action = typeof body.action === 'string' ? body.action : '';
-  if (!id || !['submit', 'approve', 'request_changes'].includes(action)) {
+  if (!uuidSchema.safeParse(id).success || !['submit', 'approve', 'request_changes'].includes(action)) {
     return NextResponse.json({ ok: false, error: 'Invalid deliverable update.' }, { status: 400 });
   }
 
@@ -180,13 +194,22 @@ export async function PATCH(request: NextRequest) {
 
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     if (proj.client_id) {
+      const href = `/client/projects/${proj.id}`;
       await createServerNotification({
         userId: proj.client_id,
         type: 'deliverable_submitted',
         title: 'Deliverable Submitted',
         description: `"${deliv.title}" was submitted on "${proj.name}".`,
-        href: `/client/projects/${proj.id}`,
+        href,
         projectId: proj.id,
+      });
+      void sendUserNotificationEmail({
+        userId: proj.client_id,
+        subject: `Deliverable submitted: ${deliv.title}`,
+        heading: 'A deliverable is ready for review',
+        message: `"${deliv.title}" was submitted on "${proj.name}".`,
+        href,
+        ctaLabel: 'Review deliverable',
       });
     }
     return NextResponse.json({ ok: true, deliverable: data }, { status: 200 });
@@ -213,13 +236,23 @@ export async function PATCH(request: NextRequest) {
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 
   if (proj.assigned_developer_id) {
+    const label = reviewStatus.replace('_', ' ');
+    const href = `/developer/projects/${proj.id}`;
     await createServerNotification({
       userId: proj.assigned_developer_id,
       type: 'deliverable_reviewed',
       title: action === 'approve' ? 'Deliverable Approved' : 'Revision Requested',
-      description: `"${deliv.title}" on "${proj.name}" was marked ${reviewStatus.replace('_', ' ')}.`,
-      href: `/developer/projects/${proj.id}`,
+      description: `"${deliv.title}" on "${proj.name}" was marked ${label}.`,
+      href,
       projectId: proj.id,
+    });
+    void sendUserNotificationEmail({
+      userId: proj.assigned_developer_id,
+      subject: `${action === 'approve' ? 'Deliverable approved' : 'Revision requested'}: ${deliv.title}`,
+      heading: action === 'approve' ? 'Deliverable approved' : 'Revisions requested on deliverable',
+      message: `"${deliv.title}" on "${proj.name}" was marked ${label}.`,
+      href,
+      ctaLabel: 'Open deliverables',
     });
   }
 

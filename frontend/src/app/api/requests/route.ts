@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { RequestError } from '@/lib/analysis.mjs';
 import { briefAdmin, browserMutation, json, parseBody, projectIdSchema, readStore, workflowResponse } from '@/lib/brief-service';
+import { sendUserNotificationEmail } from '@/lib/email/notifications';
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   createServerNotification,
@@ -99,9 +100,19 @@ export async function POST(request: NextRequest) {
       p_project: input.projectId, p_developer: input.developerId, p_message: input.message })) as
         { invitation: Record<string, unknown>; created: boolean; name: string } | null;
     if (!result) throw new RequestError(503, 'Project storage did not confirm the invitation.');
-    if (result.created) await createServerNotification({ userId: input.developerId, type: 'project_request',
-      title: 'New project request', description: `You received the brief for “${result.name}”.`,
-      href: '/developer/requests', projectId: input.projectId });
+    if (result.created) {
+      await createServerNotification({ userId: input.developerId, type: 'project_request',
+        title: 'New project request', description: `You received the brief for “${result.name}”.`,
+        href: '/developer/requests', projectId: input.projectId });
+      void sendUserNotificationEmail({
+        userId: input.developerId,
+        subject: `New project request: ${result.name}`,
+        heading: 'You received a new project request',
+        message: `A client invited you to review the brief for "${result.name}". Open your requests inbox to accept or decline.`,
+        href: '/developer/requests',
+        ctaLabel: 'Review project request',
+      });
+    }
     return json({ ok: true, request: result.invitation }, result.created ? 201 : 200);
   });
 }

@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { RequestError } from '@/lib/analysis.mjs';
 import { briefAdmin, browserMutation, json, parseBody, projectIdSchema, readStore, workflowResponse } from '@/lib/brief-service';
+import { sendUserNotificationEmail } from '@/lib/email/notifications';
 import { createServerNotification, requireApiAuth } from '@/lib/supabase/api-auth';
 
 export const runtime = 'nodejs';
@@ -25,11 +26,21 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ r
     const result = await readStore(briefAdmin().rpc('briefresolve_reply_to_invite', { p_actor: auth.user.id, p_request: requestId, p_action: action })) as Result | null;
     if (!result) throw new RequestError(503, 'Project storage did not confirm the response.');
     if (result.changed && action !== 'cancel' && result.invitation.client_id) {
+      const accepted = action === 'accept';
+      const href = `/client/projects/${result.invitation.project_id}`;
       await createServerNotification({ userId: result.invitation.client_id,
-        type: action === 'accept' ? 'request_accepted' : 'request_declined',
-        title: action === 'accept' ? 'Project accepted' : 'Project declined',
+        type: accepted ? 'request_accepted' : 'request_declined',
+        title: accepted ? 'Project accepted' : 'Project declined',
         description: `A developer ${result.invitation.status} “${result.name}”.`,
-        href: `/client/projects/${result.invitation.project_id}`, projectId: result.invitation.project_id, conversationId: result.conversationId });
+        href, projectId: result.invitation.project_id, conversationId: result.conversationId });
+      void sendUserNotificationEmail({
+        userId: result.invitation.client_id,
+        subject: accepted ? `Invitation accepted: ${result.name}` : `Invitation declined: ${result.name}`,
+        heading: accepted ? 'Your project invitation was accepted' : 'Your project invitation was declined',
+        message: `A developer ${result.invitation.status} your brief for "${result.name}".`,
+        href,
+        ctaLabel: accepted ? 'Open project workspace' : 'View project',
+      });
     }
     return json({ ok: true, status: result.invitation.status, projectId: result.invitation.project_id, conversationId: result.conversationId });
   });
