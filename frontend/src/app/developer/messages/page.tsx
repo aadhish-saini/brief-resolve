@@ -290,7 +290,10 @@ function DeveloperMessagesContent() {
             <div className="relative">
               <Search className="w-4 h-4 text-[#475467] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="dev-chat-search"
+                name="conversationSearch"
                 type="search"
+                aria-label="Search conversations"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search conversations..."

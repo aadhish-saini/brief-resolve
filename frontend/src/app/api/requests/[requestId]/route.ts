@@ -22,7 +22,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ r
     const { action } = await parseBody(request, z.object({ action: z.enum(['accept', 'decline', 'cancel']) }).strict());
     if ((action === 'cancel') !== (auth.role === 'client')) throw new RequestError(403, 'This invitation action belongs to the other workspace.');
     const { requestId } = await context.params;
-    if (!projectIdSchema.safeParse(requestId).success) throw new RequestError(404, 'Invitation not found.');
+    if (!projectIdSchema.safeParse(requestId).success) throw new RequestError(400, 'Invalid invitation ID.');
     const result = await readStore(briefAdmin().rpc('briefresolve_reply_to_invite', { p_actor: auth.user.id, p_request: requestId, p_action: action })) as Result | null;
     if (!result) throw new RequestError(503, 'Project storage did not confirm the response.');
     if (result.changed && action !== 'cancel' && result.invitation.client_id) {

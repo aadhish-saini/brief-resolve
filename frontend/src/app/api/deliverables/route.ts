@@ -25,7 +25,17 @@ export async function GET(request: NextRequest) {
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (projectId) query = query.eq('project_id', projectId);
+  if (projectId) {
+    const { data: proj } = await auth.supabase
+      .from('projects')
+      .select('id, client_id, assigned_developer_id')
+      .eq('id', projectId)
+      .maybeSingle();
+    if (!proj || (proj.client_id !== auth.user.id && proj.assigned_developer_id !== auth.user.id)) {
+      return NextResponse.json({ ok: false, error: 'Project not authorized.' }, { status: 403 });
+    }
+    query = query.eq('project_id', projectId);
+  }
 
   const { data, error } = await query;
   if (error) {
@@ -59,11 +69,15 @@ export async function POST(request: NextRequest) {
 
   const projectId = typeof body.projectId === 'string' ? body.projectId : '';
   const title = typeof body.title === 'string' ? body.title.trim() : '';
-  if (!projectId || !title) {
+  const fileId = typeof body.fileId === 'string' && body.fileId.trim() ? body.fileId.trim() : null;
+  if (!uuidSchema.safeParse(projectId).success || !title) {
     return NextResponse.json(
-      { ok: false, error: 'Project ID and deliverable title are required.' },
+      { ok: false, error: 'A valid project ID and deliverable title are required.' },
       { status: 400 }
     );
+  }
+  if (fileId && !uuidSchema.safeParse(fileId).success) {
+    return NextResponse.json({ ok: false, error: 'Invalid file ID.' }, { status: 400 });
   }
 
   const { data: proj } = await auth.supabase
@@ -89,7 +103,7 @@ export async function POST(request: NextRequest) {
       developer_id: auth.user.id,
       title,
       description: typeof body.description === 'string' ? body.description.trim() : '',
-      file_id: typeof body.fileId === 'string' ? body.fileId : null,
+      file_id: fileId,
       file_name: typeof body.fileName === 'string' ? body.fileName : null,
       due_date: typeof body.dueDate === 'string' && body.dueDate ? body.dueDate : null,
       submission_status: submitNow ? 'submitted' : 'in_progress',

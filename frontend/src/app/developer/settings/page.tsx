@@ -1,32 +1,58 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, KeyRound, LogOut, Monitor, ShieldCheck, User } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  KeyRound,
+  LogOut,
+  Monitor,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { signOutUser } from '@/lib/supabase/auth-service';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 import { NotificationSoundToggle } from '@/components/notifications/NotificationSoundToggle';
 
-export default function DeveloperSettingsPage() {
+interface DevNotificationPrefs {
+  emailNotifications: boolean;
+  projectRequests: boolean;
+  messages: boolean;
+  deliverableFeedback: boolean;
+  changeRequests: boolean;
+}
+
+const DEFAULT_PREFS: DevNotificationPrefs = {
+  emailNotifications: true,
+  projectRequests: true,
+  messages: true,
+  deliverableFeedback: true,
+  changeRequests: true,
+};
+
+function DeveloperSettingsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get('tab');
+  const live = isSupabaseConfigured();
   const { profile, updateProfile } = useDeveloperWorkspace();
+
+  const accountRef = useRef<HTMLElement>(null);
+  const notificationsRef = useRef<HTMLElement>(null);
 
   const [fullName, setFullName] = useState(profile.fullName);
   const [title, setTitle] = useState(profile.title);
   const [bio, setBio] = useState(profile.bio);
   const [saving, setSaving] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [loadingPrefs, setLoadingPrefs] = useState(live);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
-
-  const [prefs, setPrefs] = useState({
-    emailNotifications: true,
-    projectRequests: true,
-    messages: true,
-    deliverableFeedback: true,
-    changeRequests: true,
-  });
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [prefs, setPrefs] = useState<DevNotificationPrefs>(DEFAULT_PREFS);
 
   useEffect(() => {
     setFullName(profile.fullName);
@@ -34,24 +60,131 @@ export default function DeveloperSettingsPage() {
     setBio(profile.bio);
   }, [profile.fullName, profile.title, profile.bio]);
 
-  function showSaved(msg: string) {
-    setSavedMsg(msg);
-    window.setTimeout(() => setSavedMsg(null), 2600);
+  // Load persisted notification preferences from Supabase
+  useEffect(() => {
+    if (!live) return;
+    const controller = new AbortController();
+    setLoadingPrefs(true);
+    fetch('/api/profile/settings', { cache: 'no-store', signal: controller.signal })
+      .then(async (res) => {
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          notificationPreferences?: Partial<DevNotificationPrefs>;
+        };
+        if (!res.ok || !payload.ok) {
+          throw new Error(payload.error || 'Could not load notification preferences.');
+        }
+        if (!controller.signal.aborted && payload.notificationPreferences) {
+          setPrefs({
+            emailNotifications:
+              payload.notificationPreferences.emailNotifications ?? DEFAULT_PREFS.emailNotifications,
+            projectRequests:
+              payload.notificationPreferences.projectRequests ?? DEFAULT_PREFS.projectRequests,
+            messages: payload.notificationPreferences.messages ?? DEFAULT_PREFS.messages,
+            deliverableFeedback:
+              payload.notificationPreferences.deliverableFeedback ??
+              DEFAULT_PREFS.deliverableFeedback,
+            changeRequests:
+              payload.notificationPreferences.changeRequests ?? DEFAULT_PREFS.changeRequests,
+          });
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setFeedback({
+            tone: 'err',
+            text: err instanceof Error ? err.message : 'Could not load saved settings.',
+          });
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingPrefs(false);
+      });
+    return () => controller.abort();
+  }, [live]);
+
+  useEffect(() => {
+    if (activeTab === 'account') {
+      accountRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (activeTab === 'notifications') {
+      notificationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeTab]);
+
+  function showFeedback(text: string, tone: 'ok' | 'err' = 'ok') {
+    setFeedback({ tone, text });
+    if (tone === 'ok') {
+      window.setTimeout(() => setFeedback(null), 2600);
+    }
   }
 
   async function handleSaveAccount(e: React.FormEvent) {
     e.preventDefault();
     if (!fullName.trim() || saving) return;
     setSaving(true);
+    setFeedback(null);
     try {
       const res = await updateProfile({
         fullName: fullName.trim(),
         title: title.trim(),
         bio: bio.trim(),
       });
-      showSaved(res.note);
+      showFeedback(res.note, res.ok ? 'ok' : 'err');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleTogglePref(key: keyof DevNotificationPrefs, nextValue: boolean) {
+    if (savingPrefs || loadingPrefs) return;
+    const previous = prefs;
+    const nextPrefs = { ...prefs, [key]: nextValue };
+    setPrefs(nextPrefs);
+    setFeedback(null);
+
+    if (!live) {
+      showFeedback('Notification preferences updated.');
+      return;
+    }
+
+    setSavingPrefs(true);
+    try {
+      const res = await fetch('/api/profile/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notificationPreferences: nextPrefs }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        notificationPreferences?: Partial<DevNotificationPrefs>;
+      };
+      if (!res.ok || !payload.ok) {
+        throw new Error(payload.error || 'Could not save notification preferences.');
+      }
+      if (payload.notificationPreferences) {
+        setPrefs({
+          emailNotifications:
+            payload.notificationPreferences.emailNotifications ?? nextPrefs.emailNotifications,
+          projectRequests:
+            payload.notificationPreferences.projectRequests ?? nextPrefs.projectRequests,
+          messages: payload.notificationPreferences.messages ?? nextPrefs.messages,
+          deliverableFeedback:
+            payload.notificationPreferences.deliverableFeedback ?? nextPrefs.deliverableFeedback,
+          changeRequests:
+            payload.notificationPreferences.changeRequests ?? nextPrefs.changeRequests,
+        });
+      }
+      showFeedback('Notification preferences saved.');
+    } catch (err) {
+      setPrefs(previous);
+      showFeedback(
+        err instanceof Error ? err.message : 'Could not save notification preferences.',
+        'err'
+      );
+    } finally {
+      setSavingPrefs(false);
     }
   }
 
@@ -90,13 +223,21 @@ export default function DeveloperSettingsPage() {
           </p>
         </div>
 
-        {savedMsg && (
+        {feedback && (
           <div
-            role="status"
-            className="w-full sm:w-auto max-w-full rounded-[10px] border border-[#22C55E]/40 bg-[#e6f9ed] px-3.5 py-2 text-[12.5px] sm:text-[13px] text-[#15803d] flex items-center gap-2 shrink-0"
+            role={feedback.tone === 'err' ? 'alert' : 'status'}
+            className={`w-full sm:w-auto max-w-full rounded-[10px] border px-3.5 py-2 text-[12.5px] sm:text-[13px] flex items-center gap-2 shrink-0 ${
+              feedback.tone === 'err'
+                ? 'border-[#f5332f]/40 bg-[#fdf0f2] text-[#b91c1c]'
+                : 'border-[#22C55E]/40 bg-[#e6f9ed] text-[#15803d]'
+            }`}
           >
-            <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
-            <span className="break-words min-w-0">{savedMsg}</span>
+            {feedback.tone === 'err' ? (
+              <AlertCircle className="w-4 h-4 text-[#d92d20] shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
+            )}
+            <span className="break-words min-w-0">{feedback.text}</span>
           </div>
         )}
       </div>
@@ -155,7 +296,9 @@ export default function DeveloperSettingsPage() {
                   </label>
                   <input
                     id="ds-name"
+                    name="fullName"
                     type="text"
+                    required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full min-w-0 dev-input !h-[40px]"
@@ -170,6 +313,7 @@ export default function DeveloperSettingsPage() {
                   </label>
                   <input
                     id="ds-email"
+                    name="email"
                     type="email"
                     value={profile.email}
                     disabled
@@ -187,6 +331,7 @@ export default function DeveloperSettingsPage() {
                 </label>
                 <input
                   id="ds-title"
+                  name="headline"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
@@ -203,6 +348,7 @@ export default function DeveloperSettingsPage() {
                 </label>
                 <textarea
                   id="ds-bio"
+                  name="bio"
                   rows={3}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
@@ -223,7 +369,13 @@ export default function DeveloperSettingsPage() {
             </form>
 
             {/* Account & Security */}
-            <section className="dev-box p-4 sm:p-5 xl:p-6 flex flex-col gap-3.5 min-w-0 w-full">
+            <section
+              ref={accountRef}
+              id="account"
+              className={`dev-box p-4 sm:p-5 xl:p-6 flex flex-col gap-3.5 min-w-0 w-full ${
+                activeTab === 'account' ? 'ring-2 ring-[#2f6bff]/40' : ''
+              }`}
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <ShieldCheck className="w-4 h-4 text-[#2f6bff] shrink-0" />
                 <h2 className="text-[16px] font-bold text-[#101828] break-words">
@@ -233,11 +385,8 @@ export default function DeveloperSettingsPage() {
 
               <p className="text-[13px] sm:text-[13.5px] leading-relaxed text-[#475467] break-words">
                 Account Role: <strong className="text-[#101828]">Developer</strong> (authenticated
-                via Supabase Auth and enforced server-side via{' '}
-                <code className="font-mono text-[12px] bg-[#e1eefe] px-1.5 py-0.5 rounded break-all">
-                  profiles.role
-                </code>{' '}
-                and Supabase Row Level Security).
+                via Supabase Auth and enforced server-side with role verification and Row Level
+                Security).
               </p>
 
               <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
@@ -272,13 +421,19 @@ export default function DeveloperSettingsPage() {
 
           {/* RIGHT COLUMN */}
           <div className="lg:col-span-5 flex flex-col gap-3.5 sm:gap-4 min-w-0">
-            <section className="dev-box p-4 sm:p-5 xl:p-6 flex flex-col gap-2 min-w-0 w-full">
+            <section
+              ref={notificationsRef}
+              id="notifications"
+              className={`dev-box p-4 sm:p-5 xl:p-6 flex flex-col gap-2 min-w-0 w-full ${
+                activeTab === 'notifications' ? 'ring-2 ring-[#2f6bff]/40' : ''
+              }`}
+            >
               <h2 className="text-[16px] font-bold text-[#101828] mb-1 break-words">
                 Notification Settings
               </h2>
               <div className="divide-y divide-[#dbe8f6]">
                 <NotificationSoundToggle
-                  onChange={() => showSaved('Notification sound preference updated.')}
+                  onChange={() => showFeedback('Notification sound preference updated.')}
                 />
                 {(
                   [
@@ -309,6 +464,7 @@ export default function DeveloperSettingsPage() {
                   return (
                     <label
                       key={key}
+                      htmlFor={`dev-pref-${key}`}
                       className="flex items-center justify-between gap-3 py-3 cursor-pointer min-w-0"
                     >
                       <span className="min-w-0 flex-1">
@@ -322,12 +478,12 @@ export default function DeveloperSettingsPage() {
 
                       <span className="relative inline-flex items-center shrink-0">
                         <input
+                          id={`dev-pref-${key}`}
+                          name={key}
                           type="checkbox"
+                          disabled={loadingPrefs || savingPrefs}
                           checked={checked}
-                          onChange={(e) => {
-                            setPrefs((p) => ({ ...p, [key]: e.target.checked }));
-                            showSaved('Notification preferences updated.');
-                          }}
+                          onChange={(e) => void handleTogglePref(key, e.target.checked)}
                           className="sr-only peer"
                         />
                         <span
@@ -380,5 +536,13 @@ export default function DeveloperSettingsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function DeveloperSettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DeveloperSettingsContent />
+    </Suspense>
   );
 }

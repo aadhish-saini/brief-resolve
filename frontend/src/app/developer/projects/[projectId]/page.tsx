@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
 import { KickoffReviewPanel } from '@/components/layout/KickoffReviewPanel';
+import { MessageStatusTicks } from '@/components/chat/MessageStatusTicks';
+import { getMessageStatus } from '@/lib/chat/messages';
 import { ListSkeleton, SkeletonBlock } from '@/components/ui/LoadingPrimitives';
 
 type DevTab =
@@ -53,6 +55,7 @@ export default function DeveloperProjectWorkspacePage() {
   );
   const [msgDraft, setMsgDraft] = useState('');
   const [crNotes, setCrNotes] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState<string | null>(null);
   const [kickoffDecisions, setKickoffDecisions] = useState<Array<{
     id: string;
     question: string;
@@ -304,6 +307,11 @@ export default function DeveloperProjectWorkspacePage() {
         {activeTab === 'deliverables' && (
           <div className="dev-box p-4 sm:p-5 flex flex-col gap-3">
             <h2 className="text-[16px] font-bold text-[#101828]">Deliverables</h2>
+            {actionError && (
+              <p role="alert" className="rounded-[10px] border border-[#f5332f]/40 bg-[#fdf0f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">
+                {actionError}
+              </p>
+            )}
             {project.deliverables.length === 0 ? (
               <p className="text-[13px] text-[#667085]">No deliverables defined yet.</p>
             ) : (
@@ -327,7 +335,11 @@ export default function DeveloperProjectWorkspacePage() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => submitDeliverable(project.id, d.id)}
+                      onClick={async () => {
+                        setActionError(null);
+                        const res = await submitDeliverable(project.id, d.id);
+                        if (!res.ok) setActionError(res.error || 'Could not submit deliverable.');
+                      }}
                       className="dev-btn dev-blue h-9 px-3.5 text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0"
                     >
                       <Upload className="w-3.5 h-3.5" /> Mark Submitted
@@ -361,7 +373,18 @@ export default function DeveloperProjectWorkspacePage() {
                       }`}
                     >
                       <p>{m.text}</p>
-                      <span className="block text-[10.5px] opacity-75 mt-1">{m.timestamp}</span>
+                      <span className="mt-1 flex items-center justify-end gap-1 text-[10.5px] opacity-80">
+                        <span>{m.timestamp}</span>
+                        {m.sender === 'developer' && (
+                          <MessageStatusTicks
+                            status={getMessageStatus({
+                              deliveredAt: m.deliveredAt ?? null,
+                              readAt: m.readAt ?? null,
+                              localStatus: m.localStatus,
+                            })}
+                          />
+                        )}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -375,7 +398,10 @@ export default function DeveloperProjectWorkspacePage() {
                   className="flex gap-2 pt-2 border-t border-[#dbe8f6]"
                 >
                   <input
+                    id="dev-project-msg-input"
+                    name="message"
                     type="text"
+                    aria-label="Reply to client"
                     value={msgDraft}
                     onChange={(e) => setMsgDraft(e.target.value)}
                     placeholder="Reply to client..."
@@ -396,6 +422,11 @@ export default function DeveloperProjectWorkspacePage() {
         {activeTab === 'changes' && (
           <div className="dev-box p-5 flex flex-col gap-3">
             <h2 className="text-[16px] font-bold text-[#101828]">Change Requests</h2>
+            {actionError && (
+              <p role="alert" className="rounded-[10px] border border-[#f5332f]/40 bg-[#fdf0f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">
+                {actionError}
+              </p>
+            )}
             {project.changeRequests.length === 0 ? (
               <p className="text-[13px] text-[#667085]">No change requests for this project.</p>
             ) : (
@@ -417,44 +448,53 @@ export default function DeveloperProjectWorkspacePage() {
                       Your note: {cr.developerResponse}
                     </p>
                   )}
-                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                    <input
-                      type="text"
-                      value={crNotes[cr.id] ?? ''}
-                      onChange={(e) => setCrNotes((p) => ({ ...p, [cr.id]: e.target.value }))}
-                      placeholder="Add technical impact or estimate note..."
-                      className="flex-1 dev-input !h-[36px]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        respondToChangeRequest(
-                          project.id,
-                          cr.id,
-                          'Approved',
-                          crNotes[cr.id] || 'Reviewed and feasible.'
-                        )
-                      }
-                      className="dev-btn dev-blue h-[36px] px-3 text-[12px] font-medium"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        respondToChangeRequest(
-                          project.id,
-                          cr.id,
-                          'Rejected',
-                          crNotes[cr.id] || 'Needs scope adjustment.'
-                        )
-                      }
-                      className="dev-btn h-[36px] px-3 text-[12px] font-medium"
-                      style={{ color: '#d92d20', background: '#fdf0f2', borderColor: '#f7caca' }}
-                    >
-                      Decline
-                    </button>
-                  </div>
+                  {cr.status !== 'Approved' && cr.status !== 'Rejected' && (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        id={`dev-proj-cr-note-${cr.id}`}
+                        name="response"
+                        type="text"
+                        aria-label={`Response note for ${cr.title}`}
+                        value={crNotes[cr.id] ?? ''}
+                        onChange={(e) => setCrNotes((p) => ({ ...p, [cr.id]: e.target.value }))}
+                        placeholder="Add technical impact or estimate note..."
+                        className="flex-1 dev-input !h-[36px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setActionError(null);
+                          const res = await respondToChangeRequest(
+                            project.id,
+                            cr.id,
+                            'Approved',
+                            crNotes[cr.id] || 'Reviewed and feasible.'
+                          );
+                          if (!res.ok) setActionError(res.error || 'Could not update change request.');
+                        }}
+                        className="dev-btn dev-blue h-[36px] px-3 text-[12px] font-medium"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setActionError(null);
+                          const res = await respondToChangeRequest(
+                            project.id,
+                            cr.id,
+                            'Rejected',
+                            crNotes[cr.id] || 'Needs scope adjustment.'
+                          );
+                          if (!res.ok) setActionError(res.error || 'Could not update change request.');
+                        }}
+                        className="dev-btn h-[36px] px-3 text-[12px] font-medium"
+                        style={{ color: '#d92d20', background: '#fdf0f2', borderColor: '#f7caca' }}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))
             )}

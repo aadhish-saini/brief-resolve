@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useDeveloperWorkspace } from '@/hooks/useDeveloperWorkspace';
+import { getSafeRenderHref } from '@/lib/validation/profile-validation';
 import { ButtonSpinner } from '@/components/ui/LoadingPrimitives';
 import type {
   DevEditableProfile,
@@ -196,7 +197,7 @@ export default function DeveloperProfilePage() {
           <section className="dev-box p-4 sm:p-6">
             <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#dbe8f6]">
               <h2 className="text-[16px] font-bold text-[#101828]">
-                <span className="text-[#2f6bff] mr-2">01.</span>
+                <span className="text-[#2f6bff] mr-2">01.</span>{' '}
                 Personal Information
               </h2>
               <span
@@ -384,7 +385,7 @@ export default function DeveloperProfilePage() {
           {/* 03. Professional Skills */}
           <section className="dev-box p-4 sm:p-6">
             <h2 className="text-[16px] font-bold text-[#101828] pb-3 mb-4 border-b border-[#dbe8f6]">
-              <span className="text-[#2f6bff] mr-2">03.</span>
+              <span className="text-[#2f6bff] mr-2">03.</span>{' '}
               Professional Skills
             </h2>
 
@@ -420,7 +421,7 @@ export default function DeveloperProfilePage() {
               <h2 className="text-[16px] font-bold text-[#101828] flex items-center gap-2">
                 <span className="text-[#2f6bff]">04.</span>
                 <Briefcase className="w-4 h-4 text-[#2f6bff]" />
-                Experience ({profile.totalExperience})
+                {profile.totalExperience ? `Experience (${profile.totalExperience})` : 'Experience'}
               </h2>
               {editing && (
                 <button
@@ -557,7 +558,7 @@ export default function DeveloperProfilePage() {
           <section className="dev-box p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#dbe8f6]">
               <h2 className="text-[16px] font-bold text-[#101828]">
-                <span className="text-[#2f6bff] mr-2">05.</span>
+                <span className="text-[#2f6bff] mr-2">05.</span>{' '}
                 Portfolio &amp; Projects
               </h2>
               {editing && (
@@ -707,24 +708,24 @@ export default function DeveloperProfilePage() {
                         </span>
                       ))}
                     </div>
-                    {(item.liveUrl || item.githubUrl) && (
+                    {(getSafeRenderHref(item.liveUrl) || getSafeRenderHref(item.githubUrl)) && (
                       <div className="flex flex-wrap gap-3 pt-1 text-[12px] font-medium">
-                        {item.liveUrl && (
+                        {getSafeRenderHref(item.liveUrl) && (
                           <a
-                            href={item.liveUrl}
+                            href={getSafeRenderHref(item.liveUrl)!}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[#1457e6] hover:underline"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             Live Demo
                           </a>
                         )}
-                        {item.githubUrl && (
+                        {getSafeRenderHref(item.githubUrl) && (
                           <a
-                            href={item.githubUrl}
+                            href={getSafeRenderHref(item.githubUrl)!}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[#344054] hover:underline"
                           >
                             <Github className="w-3.5 h-3.5" />
@@ -796,7 +797,7 @@ export default function DeveloperProfilePage() {
           {/* 07. Work Preferences */}
           <section className="dev-box p-4 sm:p-6">
             <h2 className="text-[16px] font-bold text-[#101828] pb-3 mb-4 border-b border-[#dbe8f6]">
-              <span className="text-[#2f6bff] mr-2">07.</span>
+              <span className="text-[#2f6bff] mr-2">07.</span>{' '}
               Work Preferences
             </h2>
 
@@ -884,7 +885,7 @@ export default function DeveloperProfilePage() {
           {/* 08. Professional Links */}
           <section className="dev-box p-4 sm:p-6">
             <h2 className="text-[16px] font-bold text-[#101828] pb-3 mb-4 border-b border-[#dbe8f6]">
-              <span className="text-[#2f6bff] mr-2">08.</span>
+              <span className="text-[#2f6bff] mr-2">08.</span>{' '}
               Professional Links
             </h2>
 
@@ -923,42 +924,44 @@ export default function DeveloperProfilePage() {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2.5 text-[13px]">
-                {profile.githubUrl && (
+                {getSafeRenderHref(profile.githubUrl) && (
                   <a
-                    href={profile.githubUrl}
+                    href={getSafeRenderHref(profile.githubUrl)!}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="dev-btn dev-soft h-[36px] px-3.5 inline-flex items-center gap-2 font-medium"
                   >
                     <Github className="w-4 h-4" />
                     GitHub
                   </a>
                 )}
-                {profile.linkedinUrl && (
+                {getSafeRenderHref(profile.linkedinUrl) && (
                   <a
-                    href={profile.linkedinUrl}
+                    href={getSafeRenderHref(profile.linkedinUrl)!}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="dev-btn dev-soft h-[36px] px-3.5 inline-flex items-center gap-2 font-medium"
                   >
                     <Linkedin className="w-4 h-4 text-[#1457e6]" />
                     LinkedIn
                   </a>
                 )}
-                {profile.portfolioUrl && (
+                {getSafeRenderHref(profile.portfolioUrl) && (
                   <a
-                    href={profile.portfolioUrl}
+                    href={getSafeRenderHref(profile.portfolioUrl)!}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="dev-btn dev-soft h-[36px] px-3.5 inline-flex items-center gap-2 font-medium"
                   >
                     <Globe className="w-4 h-4 text-[#14B8A6]" />
                     Portfolio Website
                   </a>
                 )}
-                {!profile.githubUrl && !profile.linkedinUrl && !profile.portfolioUrl && (
-                  <span className="text-[#667085]">No links added yet.</span>
-                )}
+                {!getSafeRenderHref(profile.githubUrl) &&
+                  !getSafeRenderHref(profile.linkedinUrl) &&
+                  !getSafeRenderHref(profile.portfolioUrl) && (
+                    <span className="text-[#667085]">No valid links added yet.</span>
+                  )}
               </div>
             )}
           </section>

@@ -24,6 +24,10 @@ export async function GET(request: NextRequest) {
   const projectId = searchParams.get('projectId');
   const category = searchParams.get('category');
 
+  if (projectId && !uuidSchema.safeParse(projectId).success) {
+    return NextResponse.json({ ok: false, error: 'Invalid project ID.' }, { status: 400 });
+  }
+
   try {
     let query = auth.supabase
       .from('project_documents')

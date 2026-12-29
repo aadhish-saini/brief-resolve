@@ -8,18 +8,22 @@ export const runtime = 'nodejs';
 const DEFAULT_PREFS = {
   emailNotifications: true,
   projectUpdates: true,
+  projectRequests: true,
   messages: true,
   aiClarifications: true,
+  deliverableFeedback: true,
   changeRequests: true,
 };
 
 const prefsSchema = z
   .object({
-    emailNotifications: z.boolean(),
-    projectUpdates: z.boolean(),
-    messages: z.boolean(),
-    aiClarifications: z.boolean(),
-    changeRequests: z.boolean(),
+    emailNotifications: z.boolean().optional(),
+    projectUpdates: z.boolean().optional(),
+    projectRequests: z.boolean().optional(),
+    messages: z.boolean().optional(),
+    aiClarifications: z.boolean().optional(),
+    deliverableFeedback: z.boolean().optional(),
+    changeRequests: z.boolean().optional(),
   })
   .strict();
 
@@ -51,12 +55,20 @@ function extractPrefs(metadata: Record<string, unknown> | null | undefined) {
       typeof candidate.projectUpdates === 'boolean'
         ? candidate.projectUpdates
         : DEFAULT_PREFS.projectUpdates,
+    projectRequests:
+      typeof candidate.projectRequests === 'boolean'
+        ? candidate.projectRequests
+        : DEFAULT_PREFS.projectRequests,
     messages:
       typeof candidate.messages === 'boolean' ? candidate.messages : DEFAULT_PREFS.messages,
     aiClarifications:
       typeof candidate.aiClarifications === 'boolean'
         ? candidate.aiClarifications
         : DEFAULT_PREFS.aiClarifications,
+    deliverableFeedback:
+      typeof candidate.deliverableFeedback === 'boolean'
+        ? candidate.deliverableFeedback
+        : DEFAULT_PREFS.deliverableFeedback,
     changeRequests:
       typeof candidate.changeRequests === 'boolean'
         ? candidate.changeRequests
@@ -163,11 +175,16 @@ export async function PUT(request: NextRequest) {
   );
 
   if (notificationPreferences !== undefined || fullName !== undefined) {
+    const mergedPrefs =
+      notificationPreferences !== undefined
+        ? {
+            ...extractPrefs(auth.user.user_metadata as Record<string, unknown> | undefined),
+            ...notificationPreferences,
+          }
+        : undefined;
     const metadataPatch: Record<string, unknown> = {
       ...(fullName !== undefined ? { full_name: fullName } : {}),
-      ...(notificationPreferences !== undefined
-        ? { notification_preferences: notificationPreferences }
-        : {}),
+      ...(mergedPrefs !== undefined ? { notification_preferences: mergedPrefs } : {}),
     };
     const { data: userData, error: userErr } = await auth.supabase.auth.updateUser({
       data: metadataPatch,

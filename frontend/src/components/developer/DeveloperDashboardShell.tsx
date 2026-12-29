@@ -314,6 +314,8 @@ function DeveloperShellInner({ children }: { children: React.ReactNode }) {
                   strokeWidth={1.8}
                 />
                 <input
+                  id="dev-nav-search"
+                  name="developerWorkspaceSearch"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}

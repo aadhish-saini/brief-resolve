@@ -35,7 +35,17 @@ export async function GET(request: NextRequest) {
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (projectId) query = query.eq('project_id', projectId);
+  if (projectId) {
+    const { data: proj } = await auth.supabase
+      .from('projects')
+      .select('id, client_id, assigned_developer_id')
+      .eq('id', projectId)
+      .maybeSingle();
+    if (!proj || (proj.client_id !== auth.user.id && proj.assigned_developer_id !== auth.user.id)) {
+      return NextResponse.json({ ok: false, error: 'Project not authorized.' }, { status: 403 });
+    }
+    query = query.eq('project_id', projectId);
+  }
 
   const { data, error } = await query;
   if (error) {

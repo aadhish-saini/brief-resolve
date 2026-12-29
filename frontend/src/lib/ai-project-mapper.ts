@@ -160,36 +160,36 @@ export function mapAiApiProjectToClientProject(
 
   const mappedVersions: PacketVersionSnapshot[] = Array.isArray(apiProj.workspace?.packetVersions)
     ? apiProj.workspace.packetVersions.map((v) => ({
-        ...v,
-        createdAt: formatDateLabel(v.createdAt),
-      }))
+      ...v,
+      createdAt: formatDateLabel(v.createdAt),
+    }))
     : [];
 
   const mappedActivities: ActivityEntry[] =
     Array.isArray(apiProj.workspace?.activities) && apiProj.workspace.activities.length > 0
       ? apiProj.workspace.activities.map((a) => ({
-          id: a.id,
+        id: a.id,
+        projectId: apiProj.id,
+        projectName: apiProj.title,
+        type: formatActivityType(a.type),
+        description: a.description,
+        actor: a.actor,
+        timestamp: formatDateLabel(a.createdAt),
+      }))
+      : [
+        {
+          id: `act-${apiProj.id}-init`,
           projectId: apiProj.id,
           projectName: apiProj.title,
-          type: formatActivityType(a.type),
-          description: a.description,
-          actor: a.actor,
-          timestamp: formatDateLabel(a.createdAt),
-        }))
-      : [
-          {
-            id: `act-${apiProj.id}-init`,
-            projectId: apiProj.id,
-            projectName: apiProj.title,
-            type: 'Clarification Started',
-            description:
-              apiProj.analysis.mode === 'ai'
-                ? `AI generated ${totalQuestions} clarification questions.`
-                : `Started standard checklist (${totalQuestions} questions).`,
-            actor: options.actorName,
-            timestamp: createdDate,
-          },
-        ];
+          type: 'Clarification Started',
+          description:
+            apiProj.analysis.mode === 'ai'
+              ? `AI generated ${totalQuestions} clarification questions.`
+              : `Started standard checklist (${totalQuestions} questions).`,
+          actor: options.actorName,
+          timestamp: createdDate,
+        },
+      ];
 
   return {
     id: apiProj.id,

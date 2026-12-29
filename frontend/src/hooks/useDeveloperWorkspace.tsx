@@ -16,6 +16,7 @@ import {
   playNotificationSound,
   registerNotificationAudioUnlock,
 } from '@/lib/notifications/sound';
+import { normalizeSafeHttpUrl, normalizeSkillsList } from '@/lib/validation/profile-validation';
 import type { NotificationToastItem } from '@/components/notifications/NotificationToastStack';
 import type {
   DevChangeRequest,
@@ -79,14 +80,22 @@ interface DeveloperWorkspaceContextValue {
   ) => Promise<void>;
   acceptRequest: (requestId: string) => Promise<void>;
   declineRequest: (requestId: string) => Promise<void>;
-  submitDeliverable: (projectId: string, deliverableId: string, attachmentName?: string) => void;
+  submitDeliverable: (
+    projectId: string,
+    deliverableId: string,
+    attachmentName?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   respondToChangeRequest: (
     projectId: string,
     changeRequestId: string,
     status: DevChangeRequest['status'],
     response: string
-  ) => void;
-  addDeveloperFile: (file: Omit<DevFileItem, 'id' | 'uploadDate' | 'origin' | 'uploadedBy'>) => void;
+  ) => Promise<{ ok: boolean; error?: string }>;
+  uploadDeveloperFile: (
+    file: File,
+    projectId: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  deleteDeveloperFile: (fileId: string) => Promise<{ ok: boolean; error?: string }>;
   sendMessage: (
     conversationId: string,
     text: string,
@@ -169,6 +178,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
   const seenAlertIdsRef = useRef<Set<string>>(new Set());
   const recentToastAtRef = useRef<Map<string, number>>(new Map());
   const alertsInitializedRef = useRef(false);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -397,9 +407,13 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
   );
 
   const refreshWorkspace = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [projRes, reqRes, fileRes, convRes, notifRes] = await Promise.all([
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+    const task = (async () => {
+      setLoading(true);
+      try {
+        const [projRes, reqRes, fileRes, convRes, notifRes] = await Promise.all([
         fetch('/api/projects', { cache: 'no-store' }),
         fetch('/api/requests', { cache: 'no-store' }),
         fetch('/api/files', { cache: 'no-store' }),
@@ -558,7 +572,11 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
       // Leave arrays empty rather than inventing fake records
     } finally {
       setLoading(false);
+      refreshInFlightRef.current = null;
     }
+    })();
+    refreshInFlightRef.current = task;
+    return task;
   }, [mergeIncomingConversationSummaries]);
 
   // Hydrate authenticated profile + live data on mount
@@ -1114,80 +1132,120 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
 
   const updateProfile = useCallback(
     async (patch: Partial<DevEditableProfile>) => {
-      const next = { ...profile, ...patch };
-      setProfile(next);
+      const previousProfile = profile;
+      const next: DevEditableProfile = {
+        ...profile,
+        ...patch,
+        technicalSkills: patch.technicalSkills
+          ? {
+              languages: normalizeSkillsList(patch.technicalSkills.languages),
+              frameworks: normalizeSkillsList(patch.technicalSkills.frameworks),
+              databases: normalizeSkillsList(patch.technicalSkills.databases),
+              tools: normalizeSkillsList(patch.technicalSkills.tools),
+            }
+          : profile.technicalSkills,
+        professionalSkills: patch.professionalSkills
+          ? normalizeSkillsList(patch.professionalSkills)
+          : profile.professionalSkills,
+        workTypes: patch.workTypes ? normalizeSkillsList(patch.workTypes) : profile.workTypes,
+        certifications: patch.certifications
+          ? normalizeSkillsList(patch.certifications)
+          : profile.certifications,
+      };
+
+      const urlChecks: Array<[string, string | undefined]> = [
+        ['GitHub URL', next.githubUrl],
+        ['LinkedIn URL', next.linkedinUrl],
+        ['Portfolio URL', next.portfolioUrl],
+      ];
+      for (const [label, rawUrl] of urlChecks) {
+        const checked = normalizeSafeHttpUrl(rawUrl);
+        if (!checked.ok) {
+          return { ok: false, note: `${label}: ${checked.error}` };
+        }
+      }
+      if (patch.portfolio) {
+        for (const item of next.portfolio) {
+          const liveCheck = normalizeSafeHttpUrl(item.liveUrl);
+          if (!liveCheck.ok) {
+            return { ok: false, note: `Portfolio "${item.title || 'project'}" live URL: ${liveCheck.error}` };
+          }
+          const ghCheck = normalizeSafeHttpUrl(item.githubUrl);
+          if (!ghCheck.ok) {
+            return { ok: false, note: `Portfolio "${item.title || 'project'}" GitHub URL: ${ghCheck.error}` };
+          }
+        }
+      }
 
       if (!isSupabaseConfigured()) {
         return { ok: false, note: 'Supabase is not configured.' };
       }
 
       try {
+        const apiRes = await fetch('/api/developer/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: next.fullName.trim(),
+            title: next.title.trim(),
+            bio: next.bio.trim(),
+            location: next.location.trim(),
+            totalExperience: next.totalExperience.trim(),
+            availability: next.availability,
+            pricingPreference: next.pricingPreference.trim(),
+            preferredDuration: next.preferredDuration.trim(),
+            technicalSkills: next.technicalSkills,
+            professionalSkills: next.professionalSkills,
+            workTypes: next.workTypes,
+            certifications: next.certifications,
+            experience: next.experience,
+            education: next.education,
+            githubUrl: next.githubUrl?.trim() || null,
+            linkedinUrl: next.linkedinUrl?.trim() || null,
+            portfolioUrl: next.portfolioUrl?.trim() || null,
+          }),
+        });
+        const apiPayload = (await apiRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          normalized?: {
+            technicalSkills?: DevEditableProfile['technicalSkills'];
+            professionalSkills?: string[];
+            workTypes?: string[];
+            certifications?: string[];
+            githubUrl?: string | null;
+            linkedinUrl?: string | null;
+            portfolioUrl?: string | null;
+          };
+        };
+        if (!apiRes.ok || !apiPayload.ok) {
+          setProfile(previousProfile);
+          return { ok: false, note: apiPayload.error || 'Could not save profile changes.' };
+        }
+
+        const mergedNext: DevEditableProfile = {
+          ...next,
+          ...(apiPayload.normalized?.technicalSkills
+            ? { technicalSkills: apiPayload.normalized.technicalSkills }
+            : {}),
+          ...(apiPayload.normalized?.professionalSkills
+            ? { professionalSkills: apiPayload.normalized.professionalSkills }
+            : {}),
+          ...(apiPayload.normalized?.workTypes ? { workTypes: apiPayload.normalized.workTypes } : {}),
+          ...(apiPayload.normalized?.certifications
+            ? { certifications: apiPayload.normalized.certifications }
+            : {}),
+          githubUrl: apiPayload.normalized?.githubUrl ?? '',
+          linkedinUrl: apiPayload.normalized?.linkedinUrl ?? '',
+          portfolioUrl: apiPayload.normalized?.portfolioUrl ?? '',
+        };
+        setProfile(mergedNext);
+
         const supabase = createSupabaseBrowserClient();
         const {
           data: { user },
         } = await getBrowserWorkspaceUser(supabase);
-        if (!user) return { ok: false, note: 'Please sign in to save your profile.' };
-
-        const techJson = [
-          { category: 'Languages', skills: next.technicalSkills.languages },
-          { category: 'Frameworks', skills: next.technicalSkills.frameworks },
-          { category: 'Databases', skills: next.technicalSkills.databases },
-          { category: 'Tools', skills: next.technicalSkills.tools },
-        ].filter((g) => g.skills.length > 0);
-
-        const yearsMatch = next.totalExperience.match(/\d+/);
-        const yearsNum = yearsMatch ? parseInt(yearsMatch[0], 10) : 0;
-
-        const workHistoryJson = next.experience.map((e) => ({
-          id: e.id,
-          company: e.company.trim(),
-          role: e.role.trim(),
-          duration: e.duration.trim(),
-          responsibilities: e.responsibilities.trim(),
-          description: e.responsibilities.trim(),
-        }));
-
-        await supabase
-          .from('profiles')
-          .update({
-            full_name: next.fullName,
-            bio: next.bio,
-            professional_title: next.title,
-            location: next.location,
-            profile_completed: Boolean(
-              next.title.trim() && next.bio.trim() && techJson.length > 0
-            ),
-          })
-          .eq('user_id', user.id);
-
-        const { error: devErr } = await supabase.from('developer_profiles').upsert({
-          user_id: user.id,
-          headline: next.title,
-          location: next.location,
-          years_experience: yearsNum,
-          availability: next.availability,
-          about_bio: next.bio,
-          portfolio_url: next.portfolioUrl || null,
-          github_url: next.githubUrl || null,
-          linkedin_url: next.linkedinUrl || null,
-          technical_skills: techJson,
-          professional_skills: next.professionalSkills,
-          work_history: workHistoryJson,
-          education: next.education,
-          certifications: next.certifications,
-          pricing_models: next.pricingPreference.trim() ? [next.pricingPreference.trim()] : [],
-          work_types: next.workTypes,
-          preferred_project_duration: next.preferredDuration || null,
-          is_public: true,
-          updated_at: new Date().toISOString(),
-        });
-
-        if (devErr) {
-          return {
-            ok: false,
-            note: `Profile saved locally only (${devErr.message}).`,
-          };
-        }
+        if (!user) return { ok: false, note: 'Please sign in to save your portfolio.' };
 
         // Sync `public.portfolio_projects` (create new, update edited, delete removed)
         if (patch.portfolio !== undefined) {
@@ -1210,15 +1268,17 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
           for (const item of next.portfolio) {
             const title = item.title.trim();
             if (!title) continue;
+            const safeLive = normalizeSafeHttpUrl(item.liveUrl);
+            const safeGh = normalizeSafeHttpUrl(item.githubUrl);
             const payload = {
               developer_id: user.id,
               title,
               short_description: item.description.trim(),
               overview: item.description.trim(),
-              technologies: item.technologies,
+              technologies: normalizeSkillsList(item.technologies),
               contribution: item.contribution.trim(),
-              live_url: item.liveUrl?.trim() || null,
-              github_url: item.githubUrl?.trim() || null,
+              live_url: safeLive.ok ? safeLive.value : null,
+              github_url: safeGh.ok ? safeGh.value : null,
               updated_at: new Date().toISOString(),
             };
 
@@ -1268,6 +1328,7 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
 
         return { ok: true, note: 'Profile and portfolio saved to Supabase.' };
       } catch (err) {
+        setProfile(previousProfile);
         return {
           ok: false,
           note: err instanceof Error ? err.message : 'Unable to save profile.',
@@ -1310,17 +1371,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
   );
 
   const submitDeliverable = useCallback(
-    (projectId: string, deliverableId: string, attachmentName?: string) => {
-      fetch('/api/deliverables', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: deliverableId,
-          action: 'submit',
-          fileName: attachmentName,
-        }),
-      }).then(() => refreshWorkspace());
-
+    async (projectId: string, deliverableId: string, attachmentName?: string) => {
+      const previous = projects;
       setProjects((prev) =>
         prev.map((p) =>
           p.id !== projectId
@@ -1335,24 +1387,40 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
               }
         )
       );
+      try {
+        const res = await fetch('/api/deliverables', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: deliverableId,
+            action: 'submit',
+            fileName: attachmentName,
+          }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setProjects(previous);
+          return { ok: false, error: payload.error || 'Could not submit deliverable.' };
+        }
+        await refreshWorkspace();
+        return { ok: true };
+      } catch (err) {
+        setProjects(previous);
+        return { ok: false, error: err instanceof Error ? err.message : 'Could not submit deliverable.' };
+      }
     },
-    [refreshWorkspace]
+    [projects, refreshWorkspace]
   );
 
   const respondToChangeRequest = useCallback(
-    (
+    async (
       projectId: string,
       changeRequestId: string,
       status: DevChangeRequest['status'],
       response: string
     ) => {
+      const previous = projects;
       const dbStatus = status.toLowerCase().replace(/\s+/g, '_');
-      fetch('/api/change-requests', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: changeRequestId, status: dbStatus, response }),
-      }).then(() => refreshWorkspace());
-
       setProjects((prev) =>
         prev.map((p) =>
           p.id !== projectId
@@ -1365,24 +1433,66 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
               }
         )
       );
+      try {
+        const res = await fetch('/api/change-requests', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: changeRequestId, status: dbStatus, response }),
+        });
+        const payload = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          setProjects(previous);
+          return { ok: false, error: payload.error || 'Could not update change request.' };
+        }
+        await refreshWorkspace();
+        return { ok: true };
+      } catch (err) {
+        setProjects(previous);
+        return { ok: false, error: err instanceof Error ? err.message : 'Could not update change request.' };
+      }
+    },
+    [projects, refreshWorkspace]
+  );
+
+  const uploadDeveloperFile = useCallback(
+    async (file: File, projectId: string) => {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('projectId', projectId);
+        formData.append('category', 'deliverable');
+        const res = await fetch('/api/files', { method: 'POST', body: formData });
+        const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !payload.ok) {
+          return { ok: false, error: payload.error || 'File upload failed.' };
+        }
+        await refreshWorkspace();
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'File upload failed.' };
+      }
     },
     [refreshWorkspace]
   );
 
-  const addDeveloperFile = useCallback(
-    (file: Omit<DevFileItem, 'id' | 'uploadDate' | 'origin' | 'uploadedBy'>) => {
-      setFiles((prev) => [
-        {
-          ...file,
-          id: `file-${Date.now()}`,
-          origin: 'developer',
-          uploadedBy: profile.fullName,
-          uploadDate: 'Just now',
-        },
-        ...prev,
-      ]);
+  const deleteDeveloperFile = useCallback(
+    async (fileId: string) => {
+      const previous = files;
+      setFiles((prev) => prev.filter((f) => f.id !== fileId));
+      try {
+        const res = await fetch(`/api/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+        const payload = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (!res.ok || !payload.ok) {
+          setFiles(previous);
+          return { ok: false, error: payload.error || 'Could not delete file.' };
+        }
+        return { ok: true };
+      } catch (err) {
+        setFiles(previous);
+        return { ok: false, error: err instanceof Error ? err.message : 'Could not delete file.' };
+      }
     },
-    [profile.fullName]
+    [files]
   );
 
   const sendMessage = useCallback(
@@ -1605,7 +1715,8 @@ export function DeveloperWorkspaceProvider({ children }: { children: React.React
         declineRequest,
         submitDeliverable,
         respondToChangeRequest,
-        addDeveloperFile,
+        uploadDeveloperFile,
+        deleteDeveloperFile,
         sendMessage,
         retryMessage,
         markConversationRead,
