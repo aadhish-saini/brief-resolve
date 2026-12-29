@@ -157,7 +157,7 @@ export interface AiWorkflowReport {
   decisions: AiWorkflowReportDecision[];
   kickoffDecisions?: Array<{
     id: string;
-    requirement: { title: string; evidence: string };
+    requirement: { title: string; evidence: string; explanation?: string };
     question: string;
     decision: 'yes' | 'no';
     resolution: string;

@@ -53,12 +53,39 @@ export default function DeveloperProjectWorkspacePage() {
   );
   const [msgDraft, setMsgDraft] = useState('');
   const [crNotes, setCrNotes] = useState<Record<string, string>>({});
+  const [kickoffDecisions, setKickoffDecisions] = useState<Array<{
+    id: string;
+    question: string;
+    requirement: { evidence: string; explanation?: string };
+    decision: 'yes' | 'no' | null;
+    resolution: string | null;
+    resolved_at: string | null;
+  }>>([]);
 
   useEffect(() => {
     if (initialTab && TABS.some((t) => t.id === initialTab)) {
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'brief' || !/^[0-9a-f-]{36}$/i.test(params.projectId)) return;
+    const controller = new AbortController();
+    fetch(`/api/projects/${encodeURIComponent(params.projectId)}/kickoff`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then((payload) => {
+        if (controller.signal.aborted || !payload?.ok || !Array.isArray(payload.blockers)) return;
+        setKickoffDecisions(payload.blockers.filter((item: { resolved_at?: string | null }) => Boolean(item.resolved_at)));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeTab, params.projectId]);
 
   const project = projects.find((p) => p.id === params.projectId);
   if (loading && !project) {
@@ -203,6 +230,31 @@ export default function DeveloperProjectWorkspacePage() {
               {listCard('Assumptions', b.assumptions)}
               {listCard('Pending Decisions', b.pendingDecisions)}
             </div>
+            {kickoffDecisions.length > 0 && (
+              <div className="rounded-[12px] border border-[#b7e4c7] bg-[#f3fbf6] p-4">
+                <h3 className="text-[13.5px] font-bold text-[#101828] mb-2">
+                  Kickoff Decisions Recorded with Client
+                </h3>
+                <div className="space-y-2.5 text-[13px] text-[#344054]">
+                  {kickoffDecisions.map((item) => (
+                    <article key={item.id} className="rounded-[9px] border border-[#d6efe0] bg-white p-3">
+                      <p className="font-semibold text-[#101828]">{item.question}</p>
+                      <blockquote className="mt-1 border-l-2 border-[#cbd5e1] pl-2.5 text-[#475467]">
+                        {item.requirement.evidence}
+                      </blockquote>
+                      {item.requirement.explanation && (
+                        <p className="mt-1 text-[12.5px] text-[#475467]">
+                          <strong>Blocker note:</strong> {item.requirement.explanation}
+                        </p>
+                      )}
+                      <p className="mt-1.5 text-[#101828]">
+                        <strong>{item.decision === 'yes' ? 'Yes.' : 'No.'}</strong> {item.resolution}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

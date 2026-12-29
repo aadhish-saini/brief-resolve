@@ -32,9 +32,12 @@ test('the bakery scope change links the two exact quotes and reopens checkout wh
     { kind: 'contradicted', before: 'Customers will order on WhatsApp.', after: 'Customers must pay online.' },
   ]);
   const category = tracked.analysis.questions.find(question => /filter products by category/.test(question.prompt));
+  const unavailable = tracked.analysis.questions.find(question => /which products are unavailable/.test(question.prompt));
   const checkout = tracked.analysis.questions.find(question => /payment inside the website checkout/.test(question.prompt));
   assert.equal(tracked.answers[category.id], 'yes');
+  assert.equal(tracked.answers[unavailable.id], 'yes');
   assert.equal(tracked.answers[checkout.id], undefined);
+  assert.ok(!tracked.diff.reopened.some(item => /which products are unavailable/.test(item.question)));
   assert.ok(tracked.diff.reopened.some(item => /pay online at launch/.test(item.question) && item.previousAnswer === 'no' && item.nextQuestion === checkout.prompt));
   assert.ok(!tracked.analysis.questions.some(question => /whatsapp order message/.test(question.prompt)));
   assert.ok(tracked.analysis.requirements.some(item => item.evidence === 'Customers must pay online.'));

@@ -3,16 +3,23 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Flag, LoaderCircle } from 'lucide-react';
 
-type Requirement = { title: string; evidence: string; acceptance?: string };
-type Blocker = { id: string; requirement: Requirement; question: string; decision: 'yes' | 'no' | null;
-  resolution: string | null; resolved_at: string | null };
+type Requirement = { title: string; evidence: string; acceptance?: string; explanation?: string };
+type Blocker = { id: string; brief_revision?: number; requirement: Requirement; question: string; decision: 'yes' | 'no' | null;
+  resolution: string | null; created_at?: string | null; resolved_at: string | null };
 type Review = { assigned: boolean; revision: number | null; finalized: boolean; requirements: Requirement[]; blockers: Blocker[] };
+
+const formatDateTime = (value?: string | null) => {
+  if (!value) return '';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+};
 
 export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId: string; role: 'client' | 'developer'; onResolved?: () => void }) {
   const endpoint = `/api/projects/${encodeURIComponent(projectId)}/kickoff`;
   const [review, setReview] = useState<Review | null>(null);
   const [selection, setSelection] = useState<{ index: string; revision: number | null } | null>(null);
   const [question, setQuestion] = useState('');
+  const [explanation, setExplanation] = useState('');
   const [drafts, setDrafts] = useState<Record<string, { decision: string; resolution: string }>>({});
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -52,10 +59,16 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
   async function flag(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!review?.revision || busy || loading || requirement === '') return;
-    const signature = JSON.stringify([review.revision, requirement, question.trim()]);
+    const trimmedQuestion = question.trim();
+    const trimmedExplanation = explanation.trim();
+    const payload = trimmedExplanation
+      ? { revision: review.revision, requirement: Number(requirement), question: trimmedQuestion, explanation: trimmedExplanation }
+      : { revision: review.revision, requirement: Number(requirement), question: trimmedQuestion };
+    const signature = JSON.stringify([review.revision, requirement, trimmedQuestion, trimmedExplanation]);
     if (requestKey.current?.signature !== signature) requestKey.current = { signature, id: crypto.randomUUID() };
-    if (await write('POST', { revision: review.revision, requirement: Number(requirement), requestId: requestKey.current.id, question: question.trim() })) {
+    if (await write('POST', { ...payload, requestId: requestKey.current.id })) {
       setQuestion('');
+      setExplanation('');
       setSelection(null);
       requestKey.current = null;
     }
@@ -85,7 +98,10 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
       </label>
       {requirement !== '' && <blockquote className="border-l-2 border-blue-300 pl-3 text-sm text-slate-700">{review.requirements[Number(requirement)]?.evidence}</blockquote>}
       <label className="grid gap-1 text-sm font-semibold">Yes or no question
-        <textarea rows={2} required minLength={5} maxLength={350} placeholder="Should same-day pickup be available?" value={question} onChange={event => setQuestion(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal" />
+        <textarea rows={2} required minLength={5} maxLength={350} placeholder="Should same-day pickup have a cutoff time?" value={question} onChange={event => setQuestion(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal" />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Why this blocks kickoff <span className="font-normal text-slate-500">(optional)</span>
+        <textarea rows={2} maxLength={500} placeholder="The pickup workflow does not specify a cutoff time for same-day pickup." value={explanation} onChange={event => setExplanation(event.target.value)} className="rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal" />
       </label>
       <button type="submit" disabled={busy || loading || requirement === ''} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50">
         {busy && <LoaderCircle size={16} className="animate-spin" aria-hidden />}Send blocker
@@ -100,6 +116,8 @@ export function KickoffReviewPanel({ projectId, role, onResolved }: { projectId:
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-slate-900">{blocker.question}</h3>
             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${blocker.resolved_at ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-950'}`}>{blocker.resolved_at ? 'Resolved' : 'Awaiting client'}</span></div>
           <blockquote className="mt-2 break-words border-l-2 border-slate-300 pl-3 text-slate-600">{blocker.requirement.evidence}</blockquote>
+          {blocker.requirement.explanation && <p className="mt-2 text-slate-700"><strong className="font-medium text-slate-900">Blocker note:</strong> {blocker.requirement.explanation}</p>}
+          {blocker.created_at && <p className="mt-1.5 text-xs text-slate-500">Flagged {formatDateTime(blocker.created_at)}{blocker.brief_revision ? ` · Brief rev ${blocker.brief_revision}` : ''}{blocker.resolved_at ? ` · Resolved ${formatDateTime(blocker.resolved_at)}` : ''}</p>}
           {blocker.resolved_at ? <p className="mt-3 text-slate-800"><strong>{blocker.decision === 'yes' ? 'Yes.' : 'No.'}</strong> {blocker.resolution}</p> :
             role === 'client' && review.finalized && <form onSubmit={event => resolve(event, blocker.id)} className="mt-4 grid gap-3">
               <div className="flex flex-wrap gap-2" role="group" aria-label="Kickoff decision">

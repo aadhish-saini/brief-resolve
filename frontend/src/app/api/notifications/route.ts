@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { isNotificationAllowedForRole } from '@/lib/notifications/sound';
 import { isSchemaMissingError, requireApiAuth } from '@/lib/supabase/api-auth';
 
 /**
@@ -27,16 +28,13 @@ export async function GET() {
   }
 
   const rawRows = data ?? [];
-  // Strict role-based filtering: clients ONLY receive incoming message notifications.
-  const filtered =
-    auth.role === 'client'
-      ? rawRows.filter((n) => n.notification_type === 'new_message')
-      : rawRows.filter(
-          (n) =>
-            n.notification_type === 'new_message' ||
-            n.notification_type === 'project_request' ||
-            n.notification_type === 'general'
-        );
+  // Strict role-based filtering: clients receive incoming messages and kickoff blockers;
+  // developers receive incoming messages, project requests, kickoff resolutions, and general updates.
+  const filtered = rawRows.filter(
+    (n) =>
+      isNotificationAllowedForRole(auth.role, n.notification_type) ||
+      (auth.role === 'developer' && n.notification_type === 'general')
+  );
 
   return NextResponse.json(
     {

@@ -105,6 +105,7 @@ ${report.kickoffDecisions?.map(item => `- **${item.question}** ${item.decision =
           {kickoff.length > 0 && <div className="report-section"><h2>Developer kickoff decisions</h2>
             <div className="report-items">{kickoff.map(item => <article key={item.id}>
               <strong>{item.question}</strong><blockquote>{item.requirement.evidence}</blockquote>
+              {item.requirement.explanation && <small><b>Blocker note:</b> {item.requirement.explanation}</small>}
               <p>{item.decision === 'yes' ? 'Yes.' : 'No.'} {item.resolution}</p>
             </article>)}</div>
           </div>}

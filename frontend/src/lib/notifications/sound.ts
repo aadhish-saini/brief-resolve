@@ -122,7 +122,11 @@ export function isNotificationAllowedForRole(
   notificationType: string | null | undefined
 ): boolean {
   if (role === 'client') {
-    return notificationType === 'new_message';
+    return notificationType === 'new_message' || notificationType === 'kickoff_blocker';
   }
-  return notificationType === 'new_message' || notificationType === 'project_request';
+  return (
+    notificationType === 'new_message' ||
+    notificationType === 'project_request' ||
+    notificationType === 'kickoff_resolved'
+  );
 }

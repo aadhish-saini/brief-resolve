@@ -6,7 +6,7 @@ const topics = [
   ['order-flow', /\b(?:checkout|payments?|pay\b|whats\s?app|order(?:s|ing)?)\b/i],
   ['pickup', /\b(?:pick\s?up|collect(?:ion)?|cutoff|cut-off|same-day)\b/i],
   ['delivery', /\b(?:deliver(?:y|ies)|shipping)\b/i],
-  ['catalog', /\b(?:catalog(?:ue)?|categor(?:y|ies)|inventory|product prices|availability|brows(?:e|ing) cakes)\b/i],
+  ['catalog', /\b(?:catalog(?:ue)?|categor(?:y|ies)|inventory|product prices|availability|unavailable|out of stock|brows(?:e|ing) cakes)\b/i],
   ['access', /\b(?:log[ -]?in|sign[ -]?in|guest access|password|authentication)\b/i],
   ['booking', /\b(?:bookings?|appointments?|reservations?|slots?|reschedul\w*)\b/i],
   ['alerts', /\b(?:notifications?|confirmations?|reminders?|email)\b/i],
